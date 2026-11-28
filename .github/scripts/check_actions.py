@@ -40,6 +40,10 @@ RUNNER_PASSTHROUGH = "${{ inputs.runner }}"
 #: that passes only `runner` keeps every job where it was.
 BUILD_RUNNER_INPUT = "build_runner"
 BUILD_RUNS_ON_EXPRESSION = "${{ inputs.build_runner || inputs.runner || vars.CI_RUNNER_SMALL }}"
+#: A job that needs nothing from the mini's cluster may also run on the
+#: laptop's pool: the caller's `CI_RUNNER_PORTABLE`, falling back to its small
+#: size. scripts/runner-policy.py refuses it on a job that references the cluster.
+PORTABLE_RUNS_ON_EXPRESSION = "${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}"
 
 #: This repo as a checkout target, the ref a gate must use for it, and the
 #: guard step that proves the ref is a full commit sha before it is trusted.
@@ -246,7 +250,7 @@ def _check_runner_is_a_caller_choice(path: Path, doc: dict) -> list[str]:
                     f"must declare as a string input defaulting to {DEFAULT_RUNNER!r}"
                 )
             continue
-        if runs_on != RUNS_ON_EXPRESSION:
+        if runs_on not in (RUNS_ON_EXPRESSION, PORTABLE_RUNS_ON_EXPRESSION):
             problems.append(
                 f"{path}: job {name!r} has `runs-on: {runs_on}` instead of "
                 f"{RUNS_ON_EXPRESSION} -- a hardcoded label here lands in every "

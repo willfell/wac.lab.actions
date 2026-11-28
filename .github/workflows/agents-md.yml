@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   gate:
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER_SMALL }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}
     timeout-minutes: 10
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)

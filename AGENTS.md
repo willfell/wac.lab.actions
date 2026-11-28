@@ -116,7 +116,9 @@ inputs, outputs and the incident history behind its design.
    the workflow declares `build_runner` the same way, so a caller can give that
    job a dind pool without queueing every helper job behind it. Fleet callers opt into `runner_policy: fleet`, which inside
    `wacwini` accepts only the `CI_RUNNER_SMALL`, `CI_RUNNER_STANDARD` and
-   `CI_RUNNER_LARGE` variables. This public repository's own CI uses the literal
+   `CI_RUNNER_LARGE` variables, plus `CI_RUNNER_PORTABLE || CI_RUNNER_SMALL`
+   for jobs that reference nothing in the mini's cluster (see
+   docs/reference/actionlint.md). This public repository's own CI uses the literal
    `ubuntu-24.04-arm` and smoke-tests ubuntu-latest as its explicit policy
    exception.
 5. Composite actions carry `name`, `description` and `runs.using: composite`;

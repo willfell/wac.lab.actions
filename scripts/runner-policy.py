@@ -17,6 +17,12 @@ class Size(str):
     pass
 
 
+PORTABLE_SIZE = 'vars.CI_RUNNER_PORTABLE'
+# A portable job may run on wac.lab.laptop's laptop-small, which cannot reach
+# the mini's cluster network; the fallback keeps it on ci-small when the
+# variable is unset.
+PORTABLE = re.compile(r'^(?:inputs\.runner\s*\|\|\s*)?vars\.CI_RUNNER_PORTABLE\s*\|\|\s*vars\.CI_RUNNER_SMALL$')
+CLUSTER = re.compile(r'svc\.cluster\.local|localhost:30500|ci-deploy|registry\.network', re.I)
 INPUT_OR_SIZE = re.compile(r'^(?:inputs\.build_runner\s*\|\|\s*)?inputs\.runner\s*\|\|\s*(vars\.CI_RUNNER_(?:SMALL|STANDARD|LARGE))$')
 
 
@@ -82,6 +88,10 @@ def labels_for(value, matrix, reusable=False):
     body = expr[1]
     if SIZE.fullmatch(body):
         return [Size(body)]
+    if PORTABLE.fullmatch(body):
+        return [Size(PORTABLE_SIZE)]
+    if 'CI_RUNNER_PORTABLE' in body:
+        raise ValueError('vars.CI_RUNNER_PORTABLE needs its fallback: vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL')
     size = INPUT_OR_SIZE.fullmatch(body)
     if size:
         return [Size(size[1])]
@@ -94,7 +104,7 @@ def labels_for(value, matrix, reusable=False):
         return labels_for(values, {}, reusable)
     if body == 'inputs.runner' and reusable:
         return []
-    raise ValueError('unsupported dynamic runner expression: name a size, vars.CI_RUNNER_SMALL, vars.CI_RUNNER_STANDARD or vars.CI_RUNNER_LARGE')
+    raise ValueError('unsupported dynamic runner expression: name a size, vars.CI_RUNNER_SMALL, vars.CI_RUNNER_STANDARD, vars.CI_RUNNER_LARGE or vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL')
 
 
 KEY = r'[A-Za-z_][A-Za-z0-9_-]*'
@@ -183,6 +193,11 @@ def fleet_scan(path, repository, transitional=(), hosts=()):
             except ValueError as exc:
                 findings.append((name, key, str(exc)))
                 continue
+            if PORTABLE_SIZE in labels:
+                if key != 'runs-on':
+                    findings.append((name, key, 'a called workflow\'s jobs are not visible here, so it cannot be handed vars.CI_RUNNER_PORTABLE'))
+                elif CLUSTER.search(yaml.safe_dump(job)):
+                    findings.append((name, key, 'vars.CI_RUNNER_PORTABLE jobs may run off the cluster network; this job references the cluster (svc.cluster.local, localhost:30500, ci-deploy or registry.network)'))
             for label in labels:
                 if isinstance(label, Size) or label in allowed:
                     continue

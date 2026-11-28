@@ -33,6 +33,40 @@ class RunnerPolicyTests(unittest.TestCase):
         mixed = 'jobs:\n  a:\n    strategy:\n      matrix:\n        size: ["${{ vars.CI_RUNNER_LARGE }}", "${{ vars.CI_RUNNER_STANDARD }}"]\n    runs-on: ${{ matrix.size }}'
         self.assertEqual(self.scan(mixed, repository=self.ORG), [])
 
+    PORTABLE = '${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}'
+
+    def test_portable_size_with_its_small_fallback_is_accepted(self):
+        for value in [self.PORTABLE, '${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}']:
+            with self.subTest(value=value):
+                self.assertEqual(self.scan('jobs:\n  a:\n    runs-on: ' + value + '\n    steps:\n      - run: make lint', repository=self.ORG), [])
+
+    def test_portable_size_needs_its_fallback(self):
+        for value in ['${{ vars.CI_RUNNER_PORTABLE }}', '${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_STANDARD }}', '${{ inputs.runner || vars.CI_RUNNER_PORTABLE }}', "${{ vars.CI_RUNNER_PORTABLE || 'ci-small' }}"]:
+            with self.subTest(value=value):
+                self.assertTrue(self.scan('jobs:\n  a:\n    runs-on: ' + value, repository=self.ORG))
+
+    def test_portable_jobs_cannot_reference_the_cluster(self):
+        for step in ['helm pull oci://registry.network.svc.cluster.local:5000/charts/x', 'docker push localhost:30500/app:1', 'curl --cacert /etc/ci-deploy/ca.crt https://example', 'echo registry.network']:
+            with self.subTest(step=step):
+                findings = self.scan('jobs:\n  a:\n    runs-on: ' + self.PORTABLE + '\n    steps:\n      - run: ' + step, repository=self.ORG)
+                self.assertTrue(any('references the cluster' in f[2] for f in findings), findings)
+        same = 'jobs:\n  a:\n    runs-on: ' + self.SMALL + '\n    steps:\n      - run: docker push localhost:30500/app:1'
+        self.assertEqual(self.scan(same, repository=self.ORG), [])
+
+    def test_portable_cannot_be_handed_to_a_called_workflow(self):
+        source = 'jobs:\n  a:\n    uses: willfell/wac.lab.actions/.github/workflows/wac-cd.yml@v1.36.0\n    with:\n      runner: ' + self.PORTABLE
+        findings = self.scan(source, repository=self.ORG)
+        self.assertTrue(any('called workflow' in f[2] for f in findings), findings)
+
+    def test_this_repositorys_portable_jobs_are_cluster_free(self):
+        workflows = Path(__file__).parents[2] / '.github' / 'workflows'
+        portable = []
+        for path in sorted(workflows.glob('*.yml')):
+            self.assertEqual(policy.fleet_scan(path, 'willfell/wac.lab.actions', (), ('ubuntu-latest',)), [], path.name)
+            if 'CI_RUNNER_PORTABLE' in path.read_text():
+                portable.append(path.name)
+        self.assertEqual(['actionlint.yml', 'agents-md.yml', 'techdocs.yml', 'wac-ci.yml'], portable)
+
     def test_large_literal_and_misspelling_fail(self):
         for value in ['vars.CI_RUNNER_LARGE', '${{ vars.CI_RUNNER_LARG }}', 'vars.CI_RUNNER_LARG']:
             with self.subTest(value=value):

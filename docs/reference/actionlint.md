@@ -39,7 +39,17 @@ accept only `${{ vars.CI_RUNNER_SMALL }}`,
 `${{ inputs.build_runner || inputs.runner || vars.CI_RUNNER_<SIZE> }}`,
 bare `${{ inputs.runner }}` in a `workflow_call` workflow, matrices of those,
 and `allowed_host_labels`. There are three sizes: small, standard, and large;
-large is for heavy test suites. Literal `vars.*` text and empty `runs-on` values
+large is for heavy test suites. A job that needs nothing from the mini's
+cluster may also use `${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}`,
+optionally preceded by `inputs.runner ||`. `CI_RUNNER_PORTABLE` is `lab-small`,
+a label that both the mini's `ci-small` and the MacBook's `laptop-small`
+(wacwini/wac.lab.laptop) carry, and the laptop cannot reach the cluster
+network. So the policy refuses the portable form without its
+`|| vars.CI_RUNNER_SMALL` fallback, in `with.runner` or `with.build_runner`
+(a called workflow's jobs are not visible to it), and on any job whose
+definition mentions `svc.cluster.local`, `localhost:30500`, `ci-deploy` or
+`registry.network`. Here, actionlint, agents-md, both techdocs jobs and
+wac-ci's `scope` use it. Literal `vars.*` text and empty `runs-on` values
 (`[]`, or a dict without `labels`) fail. Outside the organization the literal
 `ubuntu-24.04-arm` and `transitional_labels` are also accepted. `CI_HOSTED_LABEL`
 and owner switches are gone.
