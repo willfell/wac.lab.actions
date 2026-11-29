@@ -440,7 +440,8 @@ jobs:
           python3 "$WACD_SCRIPTS"/wacd-chart.py package --profile "$profile" \
             --version 0.0.0 --source-sha "$GITHUB_SHA" --ci \
             --images "${images_line#images=}" \
-            --wac-app-tgz "$WAC_APP_TGZ" --out "$RUNNER_TEMP/deploy-chart" ${copy[@]+"${copy[@]}"} >> "$GITHUB_OUTPUT"
+            --wac-app-tgz "$WAC_APP_TGZ" --out "$RUNNER_TEMP/deploy-chart" \
+            --repository-id "$GITHUB_REPOSITORY_ID" ${copy[@]+"${copy[@]}"} >> "$GITHUB_OUTPUT"
       - name: Lint the deploy chart
         shell: bash
         env:

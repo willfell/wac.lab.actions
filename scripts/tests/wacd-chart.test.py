@@ -20,6 +20,9 @@ sys.modules["wacd_chart"] = chart
 SPEC.loader.exec_module(chart)
 
 SHA = "a" * 40
+REPOSITORY_ID = "1354136417"
+GLOBAL_LINES = ["global:", f'  repositoryId: "{REPOSITORY_ID}"']
+GLOBAL_TEXT = "\n".join(GLOBAL_LINES) + "\n"
 OTHER = "c" * 40
 DIGEST = "sha256:" + "b" * 64
 HELM_CONFIG = "application/vnd.cncf.helm.config.v1+json"
@@ -125,10 +128,13 @@ class RegistryCase(unittest.TestCase):
 
 class ValuesTests(unittest.TestCase):
     def test_values_nest_under_wac_app_with_app_and_images(self):
-        got = chart.deploy_values({"name": "travel-app", "image": "travel-app"}, "travel", IMAGES)
+        got = chart.deploy_values(
+            {"name": "travel-app", "image": "travel-app"}, "travel", IMAGES, REPOSITORY_ID
+        )
         self.assertEqual(
             got,
             {
+                "global": {"repositoryId": REPOSITORY_ID},
                 "wac-app": {
                     "name": "travel-app",
                     "image": "travel-app",
@@ -141,11 +147,33 @@ class ValuesTests(unittest.TestCase):
     def test_values_may_not_set_owned_keys(self):
         for key in ("app", "images", "global"):
             with self.assertRaises(chart.ChartError) as ctx:
-                chart.deploy_values({"name": "x", key: "y"}, "travel", IMAGES)
+                chart.deploy_values({"name": "x", key: "y"}, "travel", IMAGES, REPOSITORY_ID)
             self.assertIn(key, str(ctx.exception))
         with self.assertRaises(chart.ChartError) as ctx:
-            chart.deploy_values(["a"], "travel", IMAGES)
+            chart.deploy_values(["a"], "travel", IMAGES, REPOSITORY_ID)
         self.assertIn("mapping", str(ctx.exception))
+
+    def test_global_repository_id_is_a_string(self):
+        got = chart.deploy_values({"name": "x"}, "x", {}, "1464325683")
+        self.assertEqual(got["global"], {"repositoryId": "1464325683"})
+        text = chart.render_values(json.dumps({"name": "x"}), "x", {}, "1464325683")
+        self.assertEqual(json.loads(text)["global"]["repositoryId"], "1464325683")
+
+    def test_nested_text_adds_global_and_keeps_the_file(self):
+        text = chart.nest_values_text("# kept\nname: x\n", "x", {}, "7")
+        self.assertIn("# kept", text)
+        self.assertTrue(text.startswith("global:\n  repositoryId: \"7\"\nwac-app:\n"), text)
+        self.assertNotIn("\n  global:", text)
+
+    def test_an_app_still_may_not_set_global(self):
+        with self.assertRaises(chart.ChartError) as ctx:
+            chart.nest_values_text("global:\n  repositoryId: \"1\"\n", "x", {}, "7")
+        self.assertIn("'global'", str(ctx.exception))
+
+    def test_repository_id_must_be_decimal(self):
+        for bad in ("", "0", "01", "12a", "1" * 19, " 7", "7\n"):
+            with self.assertRaises(chart.ChartError, msg=repr(bad)):
+                chart.deploy_values({"name": "x"}, "x", {}, bad)
 
 
 class RefTests(unittest.TestCase):
@@ -441,6 +469,7 @@ class HelmTests(unittest.TestCase):
             "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: {{ .Values.name }}\n"
             "data:\n  app: {{ .Values.app | quote }}\n"
             "  tag: {{ (index .Values.images .Values.image).tag | quote }}\n"
+            "  repositoryId: {{ .Values.global.repositoryId | quote }}\n"
         )
         out = self.base / "tgz"
         out.mkdir()
@@ -456,7 +485,7 @@ class HelmTests(unittest.TestCase):
     def test_packaged_chart_renders_through_helm(self):
         values = self.repo("# the app\nname: travel-app\nimage: travel-app\nreplicas: 2\n")
         tgz = self.fake_wac_app()
-        chart_dir = chart.write_chart(self.base / "out", PROFILE, values, "0.1.0", SHA, IMAGES, tgz)
+        chart_dir = chart.write_chart(self.base / "out", PROFILE, values, "0.1.0", SHA, IMAGES, tgz, repository_id=REPOSITORY_ID)
         self.assertEqual(chart_dir, self.base / "out" / "travel")
         self.assertTrue((chart_dir / "charts" / "wac-app-1.0.0.tgz").is_file())
         pkg = self.base / "pkg"
@@ -468,6 +497,7 @@ class HelmTests(unittest.TestCase):
         self.assertIn("name: travel-app", rendered)
         self.assertIn('app: "travel"', rendered)
         self.assertIn('tag: "0.1.0"', rendered)
+        self.assertIn(f'repositoryId: "{REPOSITORY_ID}"', rendered)
         shown = self.helm("show", "chart", str(packaged))
         self.assertIn(f"org.opencontainers.image.revision: {SHA}", shown)
         self.assertIn("localhost:30500/travel-app:0.1.0@" + DIGEST, shown)
@@ -475,22 +505,23 @@ class HelmTests(unittest.TestCase):
     def test_json_values_files_nest_too(self):
         values = self.repo(json.dumps({"name": "travel-app", "image": "travel-app"}))
         tgz = self.fake_wac_app()
-        chart_dir = chart.write_chart(self.base / "out", PROFILE, values, "0.1.0", SHA, IMAGES, tgz)
+        chart_dir = chart.write_chart(self.base / "out", PROFILE, values, "0.1.0", SHA, IMAGES, tgz, repository_id=REPOSITORY_ID)
         pkg = self.base / "pkg"
         pkg.mkdir()
         self.helm("package", str(chart_dir), "--destination", str(pkg))
         rendered = self.helm("template", "travel", str(pkg / "travel-0.1.0.tgz"))
         self.assertIn('tag: "0.1.0"', rendered)
+        self.assertIn(f'repositoryId: "{REPOSITORY_ID}"', rendered)
 
     def test_ci_mode_allows_images_without_digests(self):
         values = self.repo("name: travel-app\nimage: travel-app\n")
         tgz = self.fake_wac_app()
         images = chart.ci_images(PROFILE)
         with self.assertRaises(chart.ChartError):
-            chart.write_chart(self.base / "strict", PROFILE, values, "0.1.0", SHA, images, tgz)
+            chart.write_chart(self.base / "strict", PROFILE, values, "0.1.0", SHA, images, tgz, repository_id=REPOSITORY_ID)
         chart_dir = chart.write_chart(
             self.base / "out", PROFILE, values, "0.1.0", SHA, images, tgz, ci=True
-        )
+        , repository_id=REPOSITORY_ID)
         meta = json.loads((chart_dir / "Chart.yaml").read_text())
         self.assertNotIn("wacwini.com/images", meta["annotations"])
         pkg = self.base / "pkg"
@@ -518,7 +549,7 @@ class TextValuesTests(unittest.TestCase):
             values.write_bytes(raw)
         chart_dir = chart.write_chart(
             self.base / "out", PROFILE, values, "0.1.0", SHA, IMAGES, self.tgz
-        )
+        , repository_id=REPOSITORY_ID)
         return (chart_dir / "values.yaml").read_text()
 
     def assertRefused(self, text, needle):
@@ -563,7 +594,7 @@ class TextValuesTests(unittest.TestCase):
         got = self.package("name: travel-app\nimage: travel-app\n")
         self.assertEqual(
             got,
-            "wac-app:\n  name: travel-app\n  image: travel-app\n"
+            GLOBAL_TEXT + "wac-app:\n  name: travel-app\n  image: travel-app\n"
             '  app: "travel"\n  images: ' + json.dumps(IMAGES, sort_keys=True) + "\n",
         )
 
@@ -587,8 +618,9 @@ class TextValuesTests(unittest.TestCase):
         )
         got = self.package(text)
         self.assertEqual(
-            got.splitlines()[:16],
+            got.splitlines()[:18],
             [
+                *GLOBAL_LINES,
                 "wac-app:",
                 "  # leading comment",
                 "  name: travel-app",
@@ -613,7 +645,7 @@ class TextValuesTests(unittest.TestCase):
         self.assertIn("wac-app:\n  # c\n  name: x\n", got)
         self.assertNotIn("---", got)
         got = self.package("", raw=b"\xef\xbb\xbfname: x\n")
-        self.assertTrue(got.startswith("wac-app:\n  name: x\n"))
+        self.assertTrue(got.startswith(GLOBAL_TEXT + "wac-app:\n  name: x\n"))
 
     def test_image_repository_must_be_the_pull_address(self):
         values = self.base / "v.yaml"
@@ -627,7 +659,7 @@ class TextValuesTests(unittest.TestCase):
         }
         for ci in (False, True):
             with self.assertRaises(chart.ChartError) as ctx:
-                chart.write_chart(self.base / "o", PROFILE, values, "0.1.0", SHA, bad, self.tgz, ci=ci)
+                chart.write_chart(self.base / "o", PROFILE, values, "0.1.0", SHA, bad, self.tgz, ci=ci, repository_id=REPOSITORY_ID)
             self.assertIn("localhost:30500/travel-app", str(ctx.exception))
 
     def test_package_version_must_match_the_gateway_pattern(self):
@@ -635,7 +667,7 @@ class TextValuesTests(unittest.TestCase):
         values.write_text("name: x\n")
         for version in ("01.2.3", "1.2", "1.2.3-rc1", "v1.2.3"):
             with self.assertRaises(chart.ChartError):
-                chart.write_chart(self.base / "o", PROFILE, values, version, SHA, IMAGES, self.tgz)
+                chart.write_chart(self.base / "o", PROFILE, values, version, SHA, IMAGES, self.tgz, repository_id=REPOSITORY_ID)
 
 
 class CliPackageTests(unittest.TestCase):
@@ -650,7 +682,7 @@ class CliPackageTests(unittest.TestCase):
             tgz.write_bytes(b"fake")
             out = Path(tmp) / "out"
             args = [
-                "package", "--profile", str(repo / ".github" / "wacd.json"),
+                "package", "--repository-id", REPOSITORY_ID, "--profile", str(repo / ".github" / "wacd.json"),
                 "--version", "0.1.0", "--source-sha", SHA,
                 "--images", json.dumps(IMAGES), "--wac-app-tgz", str(tgz), "--out", str(out),
             ]
@@ -727,7 +759,7 @@ class CopyPackageTests(unittest.TestCase):
         return run_cli(
             "package", "--profile", str(self.profile), "--version", "0.1.0", "--source-sha", SHA,
             "--images", json.dumps(IMAGES), "--wac-app-tgz", str(self.tgz), "--out", str(self.out),
-            *extra,
+            "--repository-id", REPOSITORY_ID, *extra,
         )
 
     def test_values_json_and_annotations_reach_the_chart(self):

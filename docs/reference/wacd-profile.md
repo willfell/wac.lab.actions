@@ -63,7 +63,8 @@ nothing.
 
 The values file sets `name`, `image` and everything else the `wac-app` chart
 takes. It never sets `app`, `images` or `global`: `wac-cd` writes `app` from the
-profile and `images` from the build, and the packager refuses a values file
+profile and `images` from the build, and from `v1.38.0` `global.repositoryId`
+from the run's own repository id, and the packager refuses a values file
 that tries, because a value it could override is a value two places would
 disagree about.
 

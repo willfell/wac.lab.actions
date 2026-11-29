@@ -50,6 +50,7 @@ MANIFEST_ACCEPT = ", ".join(
 MAX_BODY = 4 * 1024 * 1024
 TIMEOUT = 30.0
 OWNED_KEYS = ("app", "images", "global")
+REPOSITORY_ID = re.compile(r"[1-9][0-9]{0,17}")
 
 APP = re.compile(r"[a-z][a-z0-9-]{0,39}")
 IMAGE_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
@@ -127,14 +128,23 @@ def copy_annotations(pairs):
     return annotations
 
 
-def deploy_values(app_values, app, images):
-    """The values.yaml document: the app's values nested under the wac-app subchart."""
+def global_values(repository_id):
+    """The values wac-cd sets for every chart in the release, beside wac-app: the
+    repository id, a string, from the run's own identity and never from the app's
+    values. A chart that declares secrets labels each delivery object with it."""
+    return {"repositoryId": check(repository_id, REPOSITORY_ID, "repository id")}
+
+
+def deploy_values(app_values, app, images, repository_id):
+    """The values.yaml document: the app's values nested under the wac-app subchart,
+    and the release's global values beside it."""
+    shared = global_values(repository_id)
     if not isinstance(app_values, dict):
         raise ChartError("the values file must be a mapping")
     for key in OWNED_KEYS:
         if key in app_values:
             raise ChartError(f"the values file may not set {key!r}; wac-cd owns it")
-    return {"wac-app": {**app_values, "app": app, "images": images}}
+    return {"global": shared, "wac-app": {**app_values, "app": app, "images": images}}
 
 
 def image_refs(images):
@@ -199,7 +209,7 @@ def ci_images(profile):
     }
 
 
-def nest_values_text(text, app, images):
+def nest_values_text(text, app, images, repository_id):
     """Nest a block-YAML values file under wac-app without a YAML parser.
 
     Every line moves two spaces right, then app and images are appended at the
@@ -208,6 +218,7 @@ def nest_values_text(text, app, images):
     refuse the owned keys however YAML spells them (merge keys, complex keys,
     tags, anchors and escapes all fall outside the allowlist).
     """
+    shared = global_values(repository_id)
     lines = text.splitlines()
     significant = [
         i for i, line in enumerate(lines) if line.strip() and not line.lstrip().startswith("#")
@@ -239,23 +250,23 @@ def nest_values_text(text, app, images):
         key = next(group for group in found.group("dq", "sq", "bare") if group is not None)
         if key.strip() in OWNED_KEYS:
             raise ChartError(f"the values file may not set {key.strip()!r}; wac-cd owns it")
-    nested = ["wac-app:"] + [f"  {line}" if line.strip() else "" for line in lines]
+    nested = ["global:", f"  repositoryId: {json.dumps(shared['repositoryId'])}", "wac-app:"] + [f"  {line}" if line.strip() else "" for line in lines]
     nested.append(f"  app: {json.dumps(app)}")
     nested.append(f"  images: {json.dumps(images, sort_keys=True)}")
     return "\n".join(nested) + "\n"
 
 
-def render_values(text, app, images):
+def render_values(text, app, images, repository_id):
     try:
         parsed = json.loads(text)
     except ValueError:
-        return nest_values_text(text, app, images)
-    return json.dumps(deploy_values(parsed, app, images), indent=2) + "\n"
+        return nest_values_text(text, app, images, repository_id)
+    return json.dumps(deploy_values(parsed, app, images, repository_id), indent=2) + "\n"
 
 
 def write_chart(
     out, profile, values_path, version, source_sha, images, wac_app_tgz, ci=False,
-    values_json=False, annotations=None,
+    values_json=False, annotations=None, *, repository_id,
 ):
     """Write out/<app>/{Chart.yaml,values.yaml,charts/wac-app-<chart_version>.tgz}.
 
@@ -297,9 +308,9 @@ def write_chart(
             raise ChartError(f"the values file {values_path} is not JSON") from err
         if not isinstance(parsed, dict):
             raise ChartError(f"the values file {values_path} must be a JSON object")
-        values = json.dumps(deploy_values(parsed, app, images), indent=2) + "\n"
+        values = json.dumps(deploy_values(parsed, app, images, repository_id), indent=2) + "\n"
     else:
-        values = render_values(text, app, images)
+        values = render_values(text, app, images, repository_id)
     meta = chart_metadata(
         app, version, chart_version, source_sha, None if ci else images, copy_annotations(annotations)
     )
@@ -660,6 +671,7 @@ def build_parser():
     package.add_argument("--ci", action="store_true")
     package.add_argument("--values-json")
     package.add_argument("--annotation", action="append", default=[])
+    package.add_argument("--repository-id", required=True)
     for command in ("chart-revision", "chart-images", "chart-state", "chart-copy-revision"):
         one = sub.add_parser(command)
         one.add_argument("--registry", required=True)
@@ -699,6 +711,7 @@ def run(args):
             ci=args.ci,
             values_json=args.values_json is not None,
             annotations=args.annotation,
+            repository_id=args.repository_id,
         )
         return f"chart_dir={chart_dir}"
     if args.command == "build-args":
