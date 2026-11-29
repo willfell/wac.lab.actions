@@ -1018,7 +1018,8 @@ jobs:
           if [[ "$state" == state=absent ]]; then
             line="$(python3 "$WACD_SCRIPTS"/wacd-chart.py package --profile "$profile" \
               --version "$VERSION" --source-sha "$source_sha" --images "$IMAGES" \
-              --wac-app-tgz "$WAC_APP_TGZ" --out "$RUNNER_TEMP/deploy-chart" ${copy[@]+"${copy[@]}"})"
+              --wac-app-tgz "$WAC_APP_TGZ" --out "$RUNNER_TEMP/deploy-chart" \
+              --repository-id "$GITHUB_REPOSITORY_ID" ${copy[@]+"${copy[@]}"})"
             chart_dir="${line#chart_dir=}"
             helm package "$chart_dir" -d "$RUNNER_TEMP/packaged"
             tgz="$RUNNER_TEMP/packaged/$APP-$VERSION.tgz"

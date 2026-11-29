@@ -2044,6 +2044,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                 (bin_dir / "helm").chmod(0o755)
                 env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "WACD_SCRIPTS": str(root),
                        "RUNNER_TEMP": str(root), "STUB_LOG": str(log), "GITHUB_SHA": sha,
+                       "GITHUB_REPOSITORY_ID": "1354136417",
                        "APP": "app", "VERSION": "0.2.0", "TAG": "v0.2.0", "IMAGES": "{}", "WAC_APP_TGZ": "w.tgz",
                        "SOURCE": source, "REVISION": revision, "FLEET_COMMIT": commit if revision else ""}
                 result = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True)
@@ -2051,7 +2052,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                 self.assertEqual(
                     log.read_text(),
                     f"package --profile {profile} --version 0.2.0 --source-sha {sha} --images {{}} "
-                    f"--wac-app-tgz w.tgz --out {root}/deploy-chart{extra}\n",
+                    f"--wac-app-tgz w.tgz --out {root}/deploy-chart --repository-id 1354136417{extra}\n",
                 )
 
     def test_wac_cd_build_and_deploy_take_their_settings_only_from_plan(self):
@@ -3055,6 +3056,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                 (bin_dir / "helm").chmod(0o755)
                 env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "WACD_SCRIPTS": str(root),
                        "RUNNER_TEMP": str(root), "STUB_LOG": str(log), "GITHUB_SHA": head, "MODE": mode,
+                       "GITHUB_REPOSITORY_ID": "1354136417",
                        "EXPECTED_SHA": source_sha, "APP": "app", "VERSION": "1.4.3", "TAG": "v1.4.3",
                        "IMAGES": "{}", "WAC_APP_TGZ": "w.tgz", "SOURCE": "hemi", "REVISION": "7",
                        "FLEET_COMMIT": fleet}
@@ -3066,7 +3068,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                     [
                         f"chart-state --registry registry.network.svc.cluster.local:5000 --app app --version 1.4.3 --source-sha {source_sha}",
                         f"package --profile .wacd-contract/profile.json --version 1.4.3 --source-sha {source_sha} --images {{}} "
-                        f"--wac-app-tgz w.tgz --out {root}/deploy-chart --values-json .wacd-contract/values.json "
+                        f"--wac-app-tgz w.tgz --out {root}/deploy-chart --repository-id 1354136417 --values-json .wacd-contract/values.json "
                         f"--annotation wacwini.com/revision=7 --annotation wacwini.com/fleet-commit={fleet}",
                         f"chart-state --registry registry.network.svc.cluster.local:5000 --app app --version 1.4.3 --source-sha {source_sha}",
                         f"push-tag --tag v1.4.3 --sha {source_sha}",
@@ -3435,13 +3437,14 @@ class ReusableWorkflowTests(unittest.TestCase):
         today = [
             "ci-images --profile .github/wacd.json",
             "package --profile .github/wacd.json --version 0.0.0 --source-sha " + "a" * 40
-            + " --ci --images {\"x\":1} --wac-app-tgz /t/wac-app.tgz --out {tmp}/deploy-chart",
+            + " --ci --images {\"x\":1} --wac-app-tgz /t/wac-app.tgz --out {tmp}/deploy-chart"
+            " --repository-id 1354136417",
         ]
         copy = [
             "ci-images --profile .wacd-contract/profile.json",
             "package --profile .wacd-contract/profile.json --version 0.0.0 --source-sha " + "a" * 40
             + " --ci --images {\"x\":1} --wac-app-tgz /t/wac-app.tgz --out {tmp}/deploy-chart"
-            " --values-json .wacd-contract/values.json",
+            " --repository-id 1354136417 --values-json .wacd-contract/values.json",
         ]
         for source, expected in (("files", today), ("", today), ("hemi", copy)):
             with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
@@ -3454,7 +3457,8 @@ class ReusableWorkflowTests(unittest.TestCase):
                 )
                 out = root / "out"
                 env = {**os.environ, "WACD_SCRIPTS": str(root), "GITHUB_OUTPUT": str(out), "SOURCE": source,
-                       "WAC_APP_TGZ": "/t/wac-app.tgz", "GITHUB_SHA": "a" * 40, "RUNNER_TEMP": tmp}
+                       "WAC_APP_TGZ": "/t/wac-app.tgz", "GITHUB_SHA": "a" * 40, "RUNNER_TEMP": tmp,
+                       "GITHUB_REPOSITORY_ID": "1354136417"}
                 result = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(log.read_text().splitlines(), [line.replace("{tmp}", tmp) for line in expected])

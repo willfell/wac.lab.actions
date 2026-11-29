@@ -511,7 +511,7 @@ def fetch(out, wait_text):
     except profile.ProfileError as err:
         raise unreadable(str(err)) from None
     try:
-        chart.deploy_values(copy["runtime"], derived["app"], {})
+        chart.deploy_values(copy["runtime"], derived["app"], {}, copy["identity"]["repositoryId"])
     except chart.ChartError as err:
         raise unreadable(f"its runtime is the values file, and {err}") from None
     write(out, {"contract.json": copy, "profile.json": derived, "values.json": copy["runtime"]})
