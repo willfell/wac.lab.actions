@@ -21,10 +21,13 @@ vetted it.
 ```yaml
 - uses: willfell/wac.lab.actions/lab-tofu-plan@vX.Y.Z
   with:
-    working_directory: infra/cloudflare
-    role_arn: arn:aws:iam::634560051830:role/lab-cloudflare-plan
+    working_directory: iam
+    role_arn: arn:aws:iam::634560051830:role/terraform-global-plan
     github_token: ${{ secrets.GITHUB_TOKEN }}
 ```
+
+`wac.lab.iac` calls the composites for its AWS stacks. Its Cloudflare stack runs
+on its own workflows, which do not call them.
 
 ## `lab-tofu-plan`
 
@@ -83,9 +86,11 @@ from the repository root with two variables set:
 | `GUARD_OVERRIDE` | Non-empty when `override_label` was on the pull request |
 
 ```yaml
-    guard_command: uv run lab tf guard --plan "$TOFU_PLAN_JSON" ${GUARD_OVERRIDE:+--allow-destroy}
-    override_label: allow-access-destroy
+    guard_command: python3 scripts/guard_iam_plan.py --plan "$TOFU_PLAN_JSON"
 ```
+
+`wac.lab.iac` passes this guard and no `override_label`: a guard failure there is
+fixed in the HCL.
 
 A guard is the one piece of the pipeline whose failure mode is an outage rather
 than a red check, so it lives in the consumer, as a function under that repo's
