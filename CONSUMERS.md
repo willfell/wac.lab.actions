@@ -20,6 +20,9 @@ baton's `deploy.yml` was deleted at its cutover, so none of them has such rows;
 `baton` keeps `lab-kubeconform`, `actionlint`, `agents-md` and `techdocs` in
 `ci.yml` at `v1.27.0`. The other wacwini repositories were bumped to `v1.28.0`
 on 2026-11-17, and `wac.lab` then to `v1.29.0` (wacwini/wac.lab#549).
+wac.lab's `tofu-plan.yml`, `tofu-apply.yml` and `tofu-drift.yml` were removed on
+2026-11-28 (wacwini/wac.lab#735), when its Cloudflare stack moved to
+`wac.lab.iac`; it no longer pins `lab-tofu-plan` or `lab-tofu-apply`.
 `wac.fantasy` took its bump (wacwini/wac.fantasy#2) after wacwini/wac.fantasy#3
 fixed its nav for the `techdocs / gate`. jack-creek-patch's default branch is `dev`, which is
 what this table records. The three `nextjs-site-deploy` callers (fellhoelter-consulting, will-fell and jack-creek-patch, read on 2026-11-19 UTC from `main`, `main` and `dev`) pass nothing the bump to `v1.36.0` changes: its inputs, secrets and the caller job's `id-token: write` and `contents: read` stay as they are. `sauce` lives at `wacwini/sauce` and still pins
@@ -70,10 +73,7 @@ wacwini/wac.lab `.github/workflows/warehouse-image.yml` and
 | `lab-kubeconform` | wacwini/wac.app.flights | `.github/workflows/ci.yml` | `v1.28.0` |
 | `lab-kubeconform` | wacwini/wac.app.handbook | `.github/workflows/ci.yml` | `v1.28.0` |
 | `lab-release` | wacwini/wac.lab | `.github/workflows/warehouse-image.yml` | `v1.29.0` |
-| `lab-tofu-apply` | wacwini/wac.lab | `.github/workflows/tofu-apply.yml` | `v1.29.0` |
 | `lab-tofu-apply` | wacwini/wac.lab.iac | `.github/workflows/tofu-apply.yml` | `v1.28.0` |
-| `lab-tofu-plan` | wacwini/wac.lab | `.github/workflows/tofu-drift.yml` | `v1.29.0` |
-| `lab-tofu-plan` | wacwini/wac.lab | `.github/workflows/tofu-plan.yml` | `v1.29.0` |
 | `lab-tofu-plan` | wacwini/wac.lab.iac | `.github/workflows/tofu-plan.yml` | `v1.28.0` |
 | `lab-tofu-validate` | wacwini/wac.lab.iac | `.github/workflows/tofu-plan.yml` | `v1.28.0` |
 | `lab-tools` | wacwini/wac.ai.ag | `.github/workflows/ci.yml` | `v1.28.0` |
