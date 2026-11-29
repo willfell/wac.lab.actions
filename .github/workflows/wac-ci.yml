@@ -141,7 +141,7 @@ jobs:
   scope:
     needs: contract
     if: ${{ !cancelled() }}
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER_SMALL }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}
     timeout-minutes: 5
     env:
       PYTHONSAFEPATH: "1"

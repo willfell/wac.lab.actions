@@ -226,6 +226,8 @@ class ReusableWorkflowTests(unittest.TestCase):
                 doc = yaml.safe_load((root / name).read_text())
                 for job_name, job in doc["jobs"].items():
                     expected = module.BUILD_RUNS_ON_EXPRESSION if job_name == heavy else module.RUNS_ON_EXPRESSION
+                    if (name, job_name) == ("wac-ci.yml", "scope"):
+                        expected = module.PORTABLE_RUNS_ON_EXPRESSION
                     if "uses" in job:
                         self.assertEqual(job["with"]["runner"], module.RUNNER_PASSTHROUGH, job_name)
                         continue
@@ -3214,7 +3216,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         scope = doc["jobs"]["scope"]
         self.assertEqual(scope["permissions"], {"contents": "read"})
         self.assertFalse(holds_id_token(doc, scope))
-        self.assertEqual(scope["runs-on"], "${{ inputs.runner || vars.CI_RUNNER_SMALL }}")
+        self.assertEqual(scope["runs-on"], "${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}")
         self.assertEqual(scope["env"], {"PYTHONSAFEPATH": "1"})
         self.assertNotIn("name", scope, "the job's check is named wacd-ci / scope")
         self.assertEqual(pinned_action_problems("scope", scope, ID_TOKEN_ACTIONS), [])

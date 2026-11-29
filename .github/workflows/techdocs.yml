@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   detect:
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER_SMALL }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}
     timeout-minutes: 10
     outputs:
       mkdocs: ${{ steps.probe.outputs.mkdocs }}
@@ -33,7 +33,7 @@ jobs:
   gate:
     needs: detect
     if: needs.detect.outputs.mkdocs == 'true'
-    runs-on: ${{ inputs.runner || vars.CI_RUNNER_SMALL }}
+    runs-on: ${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}
     timeout-minutes: 10
     steps:
       - name: Check out the repository (actions/checkout v7.0.1)
