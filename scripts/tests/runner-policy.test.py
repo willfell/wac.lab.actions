@@ -67,6 +67,74 @@ class RunnerPolicyTests(unittest.TestCase):
                 portable.append(path.name)
         self.assertEqual(['actionlint.yml', 'agents-md.yml', 'techdocs.yml', 'wac-ci.yml'], portable)
 
+    PINNED = '${{ vars.CI_RUNNER_PINNED }}'
+
+    def test_pinned_runner_is_accepted_as_a_jobs_whole_runs_on(self):
+        for value in [self.PINNED, '${{vars.CI_RUNNER_PINNED}}', '${{   vars.CI_RUNNER_PINNED   }}', '"${{ vars.CI_RUNNER_PINNED }}"']:
+            for repository in [self.ORG, 'willfell/example']:
+                with self.subTest(value=value, repository=repository):
+                    self.assertEqual(self.scan('jobs:\n  a:\n    runs-on: ' + value + '\n    steps:\n      - run: npx playwright test', repository=repository), [])
+
+    def test_pinned_jobs_may_reference_the_cluster(self):
+        for step in ['helm pull oci://registry.network.svc.cluster.local:5000/charts/x', 'docker pull localhost:30500/app:1', 'curl --cacert /etc/ci-deploy/ca.crt https://example']:
+            with self.subTest(step=step):
+                self.assertEqual(self.scan('jobs:\n  a:\n    runs-on: ' + self.PINNED + '\n    steps:\n      - run: ' + step, repository=self.ORG), [])
+
+    def test_pinned_runner_takes_no_fallback(self):
+        for value in [
+            '${{ vars.CI_RUNNER_PINNED || vars.CI_RUNNER_LARGE }}',
+            "${{ vars.CI_RUNNER_PINNED || 'ci-playwright' }}",
+            '${{ inputs.runner || vars.CI_RUNNER_PINNED }}',
+            '${{ vars.CI_RUNNER_PINNED || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}',
+            '${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_PINNED }}',
+            '${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_PINNED || vars.CI_RUNNER_SMALL }}',
+            '${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_PINNED }}',
+        ]:
+            with self.subTest(value=value):
+                findings = self.scan('jobs:\n  a:\n    runs-on: ' + value, repository=self.ORG)
+                self.assertEqual(len(findings), 1, findings)
+                self.assertIn('vars.CI_RUNNER_PINNED', findings[0][2])
+
+    def test_pinned_runner_is_refused_beside_other_labels(self):
+        for value in [
+            '["' + self.PINNED + '"]',
+            '\n      - "' + self.PINNED + '"',
+            '["' + self.PINNED + '", "' + self.PORTABLE + '"]',
+            '["' + self.PINNED + '", self-hosted]',
+            '{labels: ["' + self.PINNED + '"]}',
+            '{group: fleet-ci, labels: ["' + self.PINNED + '"]}',
+        ]:
+            with self.subTest(value=value):
+                findings = self.scan('jobs:\n  a:\n    runs-on: ' + value, repository=self.ORG, hosts=('self-hosted',))
+                self.assertTrue(any('vars.CI_RUNNER_PINNED' in f[2] for f in findings), findings)
+
+    def test_pinned_runner_is_refused_through_a_matrix(self):
+        for values in ['["' + self.PINNED + '"]', '["' + self.PINNED + '", "${{ vars.CI_RUNNER_LARGE }}"]']:
+            with self.subTest(values=values):
+                source = 'jobs:\n  a:\n    strategy:\n      matrix:\n        size: ' + values + '\n    runs-on: ${{ matrix.size }}'
+                findings = self.scan(source, repository=self.ORG)
+                self.assertTrue(any('vars.CI_RUNNER_PINNED' in f[2] for f in findings), findings)
+
+    def test_pinned_runner_cannot_be_handed_to_a_called_workflow(self):
+        for field in ['runner', 'build_runner']:
+            for value in [self.PINNED, '${{ inputs.runner || vars.CI_RUNNER_PINNED }}']:
+                with self.subTest(field=field, value=value):
+                    source = 'jobs:\n  a:\n    uses: willfell/wac.lab.actions/.github/workflows/wac-ci.yml@v1.39.0\n    with:\n      ' + field + ': ' + value
+                    findings = self.scan(source, repository=self.ORG)
+                    self.assertEqual(len(findings), 1, findings)
+                    self.assertEqual(findings[0][1], 'with.' + field)
+                    self.assertIn('vars.CI_RUNNER_PINNED', findings[0][2])
+
+    def test_pinned_runner_cannot_feed_lab_route(self):
+        for change in [{'lab': self.PINNED}, {'overflow': self.PINNED}]:
+            with self.subTest(change=change):
+                self.assertRejected(self.routed(**change), 'must name a size variable')
+
+    def test_pinned_misspelling_and_bare_text_fail(self):
+        for value in ['${{ vars.CI_RUNNER_PINED }}', '${{ vars.CI_RUNNER_PINNED_X }}', 'vars.CI_RUNNER_PINNED', '${{ vars.ci_runner_pinned }}']:
+            with self.subTest(value=value):
+                self.assertTrue(self.scan('jobs:\n  a:\n    runs-on: ' + value, repository=self.ORG))
+
     def test_large_literal_and_misspelling_fail(self):
         for value in ['vars.CI_RUNNER_LARGE', '${{ vars.CI_RUNNER_LARG }}', 'vars.CI_RUNNER_LARG']:
             with self.subTest(value=value):

@@ -54,6 +54,17 @@ wac-ci's `scope` use it. Literal `vars.*` text and empty `runs-on` values
 `ubuntu-24.04-arm` and `transitional_labels` are also accepted. `CI_HOSTED_LABEL`
 and owner switches are gone.
 
+A job may also name `runs-on: ${{ vars.CI_RUNNER_PINNED }}`, exactly that
+(whitespace inside the braces aside). `CI_RUNNER_PINNED` is a repository-level
+variable, set only in that repository's wac.lab.iac file, naming one mini pool
+by its own name (Marbles' is `ci-playwright`), for jobs that must never run
+anywhere else. It has no organization value, so in a repository without it the
+job fails at once instead of landing elsewhere. The policy therefore refuses it
+with any fallback (`||`, the portable form included), in a list, a `labels`
+dict or a matrix, and in `with.runner` or `with.build_runner` or a `lab-route`
+input. Its pools are on the mini, so unlike the portable form its jobs may
+reference the cluster.
+
 The fleet policy also accepts
 `runs-on: ${{ fromJSON(needs.<route>.outputs.runners).<key> }}` and the bracket
 form `['<key>']` when `<route>` is a needed job in the same workflow whose

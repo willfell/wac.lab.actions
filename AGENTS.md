@@ -117,7 +117,8 @@ inputs, outputs and the incident history behind its design.
    job a dind pool without queueing every helper job behind it. Fleet callers opt into `runner_policy: fleet`, which inside
    `wacwini` accepts only the `CI_RUNNER_SMALL`, `CI_RUNNER_STANDARD` and
    `CI_RUNNER_LARGE` variables, plus `CI_RUNNER_PORTABLE || CI_RUNNER_SMALL`
-   for jobs that reference nothing in the mini's cluster (see
+   for jobs that reference nothing in the mini's cluster, and a bare
+   `CI_RUNNER_PINNED` as a job's whole `runs-on` (see
    docs/reference/actionlint.md). This public repository's own CI uses the literal
    `ubuntu-24.04-arm` and smoke-tests ubuntu-latest as its explicit policy
    exception.
