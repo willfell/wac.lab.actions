@@ -70,7 +70,7 @@ concurrency:
 jobs:
   plan:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER_SMALL }}
-    timeout-minutes: 74
+    timeout-minutes: 75
     env:
       PYTHONSAFEPATH: "1"
     permissions:
@@ -425,11 +425,13 @@ jobs:
           SETTINGS_UNFINISHED: ${{ steps.settings.outputs.unfinished_left }}
           EVENT_NAME: ${{ github.event_name }}
           DOCS_PATHS: ${{ steps.profile.outputs.docs_paths }}
+          SHIP_PATHS: ${{ steps.profile.outputs.ship_paths }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           bootstrap=""
           docs_since=""
+          unshipped_since=""
           registry=registry.network.svc.cluster.local:5000
           revision_of() {
             local line
@@ -490,11 +492,13 @@ jobs:
               scope="$(python3 -I "$WACD_SCRIPTS"/wacd-docs.py release-scope --prefix "$TAG_PREFIX" 2> /dev/null || true)"
               if [[ "$(sed -n 's/^docs_only=//p' <<< "$scope")" == true ]]; then
                 docs_since="$(sed -n 's/^since=//p' <<< "$scope")"
+              elif [[ "$(sed -n 's/^unshipped=//p' <<< "$scope")" == true ]]; then
+                unshipped_since="$(sed -n 's/^since=//p' <<< "$scope")"
               else
                 echo "wac-cd: a release, since $(sed -n 's/^reason=//p' <<< "$scope")"
               fi
             fi
-            if [[ -n "${docs_since:-}" ]]; then
+            if [[ -n "${docs_since:-}" || -n "${unshipped_since:-}" ]]; then
               mode=none
               version=""
               tag=""
@@ -590,6 +594,9 @@ jobs:
             if [[ -n "${docs_since:-}" ]]; then
               echo "docs_since=$docs_since"
             fi
+            if [[ -n "${unshipped_since:-}" ]]; then
+              echo "unshipped_since=$unshipped_since"
+            fi
             if [[ -n "$publish_only" ]]; then
               echo "publish_only=$publish_only"
             fi
@@ -611,6 +618,10 @@ jobs:
             if [[ -n "${docs_since:-}" ]]; then
               echo
               echo "nothing to release: only documentation changed since $docs_since."
+            fi
+            if [[ -n "${unshipped_since:-}" ]]; then
+              echo
+              echo "nothing to release: nothing $APP ships changed since $unshipped_since."
             fi
             if [[ -n "$publish_only" ]]; then
               echo
@@ -653,6 +664,15 @@ jobs:
           SINCE: ${{ steps.version.outputs.docs_since }}
         run: |
           echo "::notice::wac-cd: nothing to release: only documentation changed since $SINCE."
+      - name: "Nothing to release: nothing the app ships changed"
+        timeout-minutes: 1
+        if: ${{ steps.version.outputs.unshipped_since != '' }}
+        shell: bash
+        env:
+          APP: ${{ steps.profile.outputs.app }}
+          SINCE: ${{ steps.version.outputs.unshipped_since }}
+        run: |
+          echo "::notice::wac-cd: nothing to release: nothing $APP ships changed since $SINCE."
       - name: "Publish only: the app has not been released yet"
         timeout-minutes: 1
         if: ${{ steps.version.outputs.publish_only != '' }}

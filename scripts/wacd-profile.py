@@ -62,7 +62,7 @@ TOP_REQUIRED = (
     "images",
     "ci",
 )
-TOP_OPTIONAL = ("health_expect_db_ok",)
+TOP_OPTIONAL = ("health_expect_db_ok", "ship_paths")
 IMAGE_REQUIRED = ("name", "dockerfile", "context")
 IMAGE_OPTIONAL = ("sha_build_arg",)
 CI_REQUIRED = ("stack", "commands")
@@ -222,6 +222,8 @@ def validate(data, repo_root, values_in_repo=True):
     check_images(data["images"], "images")
     check_ci(data["ci"], "ci", repo_root)
     docs.check_docs_paths(data["ci"], "ci", data)
+    if "ship_paths" in data:
+        docs.check_ship_paths(data["ship_paths"], "ship_paths")
 
 
 def load(path):
@@ -254,7 +256,8 @@ def from_contract(contract, values_file):
     silently ignored. An aptPackages of [] is left out, as the profile writes
     it; any other value goes on to ci.apt_packages and its check, so 0, null
     and "" are refused there rather than dropped. delivery.docsPaths, when
-    present, goes on to ci.docs_paths as it is, `[]` and null included.
+    present, goes on to ci.docs_paths as it is, `[]` and null included, and
+    delivery.shipPaths, when present, to ship_paths the same way.
     """
     contract_object(contract, "contract")
     version = contract_field(contract, "version", "contract")
@@ -301,7 +304,7 @@ def from_contract(contract, values_file):
         ci["docs_paths"] = delivery["docsPaths"]
     if "aptPackages" in build and build["aptPackages"] != []:
         ci["apt_packages"] = build["aptPackages"]
-    return {
+    derived = {
         "schema_version": 1,
         "app": contract_field(identity, "app", "contract.identity"),
         "chart_version": delivery["chartVersion"],
@@ -312,6 +315,9 @@ def from_contract(contract, values_file):
         "images": derived_images,
         "ci": ci,
     }
+    if "shipPaths" in delivery:
+        derived["ship_paths"] = delivery["shipPaths"]
+    return derived
 
 
 def read_json(path, what):
@@ -356,6 +362,7 @@ def outputs(data):
         f"ci={json.dumps(data['ci'], **compact)}",
         f"apt_packages={' '.join(data['ci'].get('apt_packages', []))}",
         f"docs_paths={json.dumps(data['ci'].get('docs_paths', list(docs.DEFAULT)), **compact)}",
+        f"ship_paths={docs.ship_output(data)}",
     ]
 
 

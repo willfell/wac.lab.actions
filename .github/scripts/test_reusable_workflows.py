@@ -573,8 +573,9 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", refusal, "a refusal fails plan, never a green run")
         self.assertNotIn("continue-on-error", doc["jobs"]["plan"], "a refusal fails plan, never a green run")
         self.assertEqual(names[names.index("Plan the version") + 2:], ["Nothing to release: only documentation changed",
+                                                                        "Nothing to release: nothing the app ships changed",
                                                                         "Publish only: the app has not been released yet"],
-                         "after the refusal only the documentation-only and publish-only reports follow")
+                         "after the refusal only the documentation-only, unshipped and publish-only reports follow")
 
         def git(repo, *args):
             return subprocess.run(
@@ -692,8 +693,11 @@ class ReusableWorkflowTests(unittest.TestCase):
                 if "cancelled()" in condition:
                     self.assertIn("!failure()", condition)
 
+    SHIP = '{"patterns":["src/**"],"always":[".github/wacd.json","deploy/values.yaml","Dockerfile",".dockerignore"]}'
+
     def docs_plan(self, after, released=("0.2.0",), docs_paths='["docs/**","mkdocs.yml","*.md"]', event="push",
-                  tagged=True, gateway=None, deploy="true", ambient=None, claim=None, tag_read_fails=False):
+                  tagged=True, gateway=None, deploy="true", ambient=None, claim=None, tag_read_fails=False,
+                  ship_paths=""):
         """Run plan's `Plan the version` on a push in a temp repository with real tags, the real scripts and a bare
         origin, against stand-in GitHub Releases for the versions in released ("unreadable": every read is a 502).
 
@@ -702,7 +706,9 @@ class ReusableWorkflowTests(unittest.TestCase):
         within docs/), code (src/app.ts), claim (a code commit tagged v0.2.1, as a release that claimed its tag and
         never finished leaves it), side-claim (a commit on another branch tagged v0.9.0, never merged into main),
         other-prefix (a code commit tagged ui-v0.1.0), rename (src/notes.md into docs/), github (a workflow file) or
-        github-doc (a Markdown file under .github/). The step's last commit is HEAD, as a push leaves it.
+        github-doc (a Markdown file under .github/), web (web/page.ts, which SHIP leaves out), values
+        (deploy/values.yaml) or dockerignore (.dockerignore). The step's last commit is HEAD, as a push leaves it.
+        ship_paths is the profile's ship_paths output, "" for a profile without one.
 
         gateway is the stand-in gateway's answer to every request, (code, body), or "refused" for a port nothing
         listens on. With it, the step runs wacd-release.py with only the runner's parts replaced: the gateway's
@@ -722,6 +728,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         steps = self.wac_cd()["jobs"]["plan"]["steps"]
         by_name = {s.get("name"): s for s in steps}
         step, report = by_name["Plan the version"], by_name["Nothing to release: only documentation changed"]
+        unshipped = by_name["Nothing to release: nothing the app ships changed"]
         publish_only = by_name["Publish only: the app has not been released yet"]
 
         def git(repo, *args):
@@ -755,7 +762,8 @@ class ReusableWorkflowTests(unittest.TestCase):
         git(tmp, "init", "-q", "--bare", str(bare))
         git(repo, "-c", "init.defaultBranch=main", "init", "-q")
         for path, text in (("src/app.ts", "one\n"), ("src/notes.md", "notes\n"), ("docs/guide.md", "guide\n"),
-                           (".github/workflows/ci.yml", "on: pull_request\n")):
+                           (".github/workflows/ci.yml", "on: pull_request\n"), ("web/page.ts", "page\n"),
+                           ("deploy/values.yaml", "replicas: 1\n"), (".dockerignore", "node_modules\n")):
             (repo / path).parent.mkdir(parents=True, exist_ok=True)
             (repo / path).write_text(text)
         git(repo, "add", ".")
@@ -783,6 +791,12 @@ class ReusableWorkflowTests(unittest.TestCase):
                 (repo / ".github" / "workflows" / "ci.yml").write_text(f"on: [pull_request] # {n}\n")
             elif kind == "github-doc":
                 (repo / ".github" / "PULL_REQUEST_TEMPLATE.md").write_text(f"template {n}\n")
+            elif kind == "web":
+                (repo / "web" / "page.ts").write_text(f"page {n}\n")
+            elif kind == "values":
+                (repo / "deploy" / "values.yaml").write_text(f"replicas: {n + 2}\n")
+            elif kind == "dockerignore":
+                (repo / ".dockerignore").write_text(f"node_modules\n# {n}\n")
             git(repo, "add", "-A")
             git(repo, "commit", "-q", "-m", f"{'docs' if kind == 'docs' else 'fix'}: {kind} {n}")
             if kind == "claim":
@@ -868,7 +882,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                     "APP": "app", "TAG_PREFIX": "v", "SETTINGS_REVISION": "", "SETTINGS_MODE": "",
                     "SETTINGS_VERSION": "", "SETTINGS_TAG": "", "SETTINGS_COMMIT": "", "SETTINGS_SUMMARY": "",
                     "SETTINGS_UNFINISHED": "", "EVENT_NAME": event, "DOCS_PATHS": docs_paths,
-                    "GITHUB_TOKEN": "job-token"}
+                    "SHIP_PATHS": ship_paths, "GITHUB_TOKEN": "job-token"}
         self.assertEqual(set(step_env), set(step["env"]))
         result = subprocess.run(["bash", "-c", step["run"]], env={**env, **(ambient or {}), **step_env}, cwd=repo,
                                 capture_output=True, text=True)
@@ -882,8 +896,15 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertEqual(report["env"], {"SINCE": "${{ steps.version.outputs.docs_since }}"})
         self.assertEqual(publish_only["if"], "${{ steps.version.outputs.publish_only != '' }}")
         self.assertEqual(publish_only["env"], {"SENTENCE": "${{ steps.version.outputs.publish_only }}"})
+        self.assertEqual(unshipped["if"], "${{ steps.version.outputs.unshipped_since != '' }}")
+        self.assertEqual(unshipped["env"], {"APP": "${{ steps.profile.outputs.app }}",
+                                            "SINCE": "${{ steps.version.outputs.unshipped_since }}"})
         if outputs.get("docs_since"):
             plan["report"] = subprocess.run(["bash", "-c", report["run"]], env={**env, "SINCE": outputs["docs_since"]},
+                                            capture_output=True, text=True)
+        if outputs.get("unshipped_since"):
+            plan["report"] = subprocess.run(["bash", "-c", unshipped["run"]],
+                                            env={**env, "APP": "app", "SINCE": outputs["unshipped_since"]},
                                             capture_output=True, text=True)
         if outputs.get("publish_only"):
             plan["publish_only"] = subprocess.run(["bash", "-c", publish_only["run"]],
@@ -896,6 +917,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                          {"mode": "release", "version": version, "tag": f"v{version}"}, plan["log"])
         self.assertEqual(plan["pushed"], [f"refs/tags/v{version}"])
         self.assertNotIn("docs_since", plan["outputs"])
+        self.assertNotIn("unshipped_since", plan["outputs"])
         self.assertNotIn("nothing to release", plan["summary"])
 
     def test_wac_cd_a_documentation_only_push_after_a_released_version_releases_nothing(self):
@@ -919,6 +941,50 @@ class ReusableWorkflowTests(unittest.TestCase):
                 self.assertReleases(self.docs_plan(after), version)
         with self.subTest(after="a .github/ file a pattern matches"):
             self.assertReleases(self.docs_plan(("github-doc",), docs_paths='["docs/**","**/*.md"]'), "0.2.1")
+
+    def test_wac_cd_a_push_that_changes_nothing_the_app_ships_releases_nothing(self):
+        for after in (("web",), ("web", "docs"), ("web", "web"), ("github-doc",)):
+            for docs_paths in ('["docs/**","mkdocs.yml","*.md"]', "[]", ""):
+                with self.subTest(after=after, docs_paths=docs_paths):
+                    plan = self.docs_plan(after, docs_paths=docs_paths, ship_paths=self.SHIP)
+                    self.assertEqual(plan["outputs"], {"mode": "none", "version": "", "tag": "",
+                                                       "expected_sha": plan["head"], "unshipped_since": "v0.2.0"},
+                                     plan["log"])
+                    self.assertEqual(plan["pushed"], [], "no tag is claimed")
+                    self.assertIn("\nnothing to release: nothing app ships changed since v0.2.0.\n", plan["summary"])
+                    self.assertIn("| none | - | - |", plan["summary"])
+                    self.assertEqual(plan["report"].returncode, 0)
+                    self.assertEqual(plan["report"].stdout,
+                                     "::notice::wac-cd: nothing to release: nothing app ships changed since v0.2.0.\n")
+                    self.assertEqual(plan["reads"], [("/repos/wacwini/app/releases/tags/v0.2.0", "Bearer job-token")])
+
+    def test_wac_cd_documentation_only_stays_documentation_only_with_ship_paths(self):
+        plan = self.docs_plan(("docs",), ship_paths=self.SHIP)
+        self.assertEqual(plan["outputs"]["docs_since"], "v0.2.0")
+        self.assertNotIn("unshipped_since", plan["outputs"])
+
+    def test_wac_cd_a_change_to_what_the_app_ships_releases(self):
+        for after in (("code",), ("web", "code"), ("values",), ("dockerignore",), ("github",), ("rename",),
+                      ("code", "web")):
+            with self.subTest(after=after):
+                plan = self.docs_plan(after, ship_paths=self.SHIP)
+                self.assertReleases(plan, "0.2.1")
+                self.assertIn("wac-cd: a release, since a file the app ships changed since v0.2.0: ", plan["log"])
+
+    def test_wac_cd_ship_paths_it_cannot_use_release_as_before(self):
+        for label, kwargs in (
+            ("no Release yet", {"released": ()}),
+            ("Releases unreadable", {"released": ("unreadable",)}),
+            ("not a push", {"event": "workflow_dispatch"}),
+            ("not JSON", {"ship_paths": "src/**"}),
+            ("no patterns", {"ship_paths": '{"patterns":[],"always":[]}'}),
+            ("a refused pattern", {"ship_paths": '{"patterns":["src/?.ts"],"always":[]}'}),
+            ("no always list", {"ship_paths": '{"patterns":["src/**"]}'}),
+            ("an empty always entry", {"ship_paths": '{"patterns":["src/**"],"always":[""]}'}),
+        ):
+            with self.subTest(case=label):
+                kwargs = {"ship_paths": self.SHIP, **kwargs}
+                self.assertReleases(self.docs_plan(("web",), **kwargs), "0.2.1")
 
     def test_wac_cd_documentation_after_an_unfinished_code_release_releases_it(self):
         """v0.2.1 claimed its tag and never got a Release: the base is v0.2.0, so its code is still unreleased."""
@@ -1030,10 +1096,10 @@ class ReusableWorkflowTests(unittest.TestCase):
                 self.assertEqual((plan["asked"], plan["mints"]), ([], []))
 
     def test_wac_cd_a_runners_own_environment_never_decides_a_push(self):
-        """`bootstrap` and `docs_since`, exported by a runner image or pod, cannot turn a release into a publish
-        or fake a documentation-only base: the step sets every variable it reads before it reads it."""
-        hostile = {"bootstrap": "0.1.0", "docs_since": "v0.2.0"}
-        for exported in ({"bootstrap": "0.1.0"}, {"docs_since": "v0.2.0"}, hostile):
+        """`bootstrap`, `docs_since` and `unshipped_since`, exported by a runner image or pod, cannot turn a release
+        into a publish or fake a skip's base: the step sets every variable it reads before it reads it."""
+        hostile = {"bootstrap": "0.1.0", "docs_since": "v0.2.0", "unshipped_since": "v0.2.0"}
+        for exported in ({"bootstrap": "0.1.0"}, {"docs_since": "v0.2.0"}, {"unshipped_since": "v0.2.0"}, hostile):
             for label, kwargs, version in (
                 ("a tagged, released app", {"after": ("code",)}, "0.2.1"),
                 ("a tagged app whose gateway is asked nothing",
@@ -1076,7 +1142,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         names = [s.get("name") for s in steps]
         step = steps[names.index("Publish only: the app has not been released yet")]
         self.assertEqual(names.index("Publish only: the app has not been released yet"),
-                         names.index("Nothing to release: only documentation changed") + 1)
+                         names.index("Nothing to release: nothing the app ships changed") + 1)
         self.assertEqual(step["if"], "${{ steps.version.outputs.publish_only != '' }}")
         self.assertEqual(step["timeout-minutes"], 1)
         self.assertNotIn("continue-on-error", step)
@@ -1654,7 +1720,8 @@ class ReusableWorkflowTests(unittest.TestCase):
         code = {"ROLLBACK_VERSION": "", "VERSION_SOURCE": "commits", "CALLER_VERSION": "", "DEPLOY": "true",
                 "APP": "app", "TAG_PREFIX": "v", "SETTINGS_REVISION": "", "SETTINGS_MODE": "", "SETTINGS_VERSION": "",
                 "SETTINGS_TAG": "", "SETTINGS_COMMIT": "", "SETTINGS_SUMMARY": "", "SETTINGS_UNFINISHED": "",
-                "EVENT_NAME": "push", "DOCS_PATHS": '["docs/**","mkdocs.yml","*.md"]', "GITHUB_TOKEN": "job-token"}
+                "EVENT_NAME": "push", "DOCS_PATHS": '["docs/**","mkdocs.yml","*.md"]', "SHIP_PATHS": "",
+                "GITHUB_TOKEN": "job-token"}
         settings = {**code, "SETTINGS_REVISION": "7", "SETTINGS_MODE": "settings", "SETTINGS_VERSION": "1.4.3",
                     "SETTINGS_TAG": "v1.4.3", "SETTINGS_COMMIT": head, "SETTINGS_SUMMARY": "settings revision 7"}
         refusal = ({"REASON": "a refusal"}, 1)
@@ -1676,6 +1743,7 @@ class ReusableWorkflowTests(unittest.TestCase):
             ("plan", "Plan the version"): [(code, 0), ({**code, "ROLLBACK_VERSION": "1.4.2"}, 0), (settings, 0)],
             ("plan", "Refuse to replay an old version"): [refusal],
             ("plan", "Nothing to release: only documentation changed"): [({"SINCE": "v1.4.2"}, 0)],
+            ("plan", "Nothing to release: nothing the app ships changed"): [({"APP": "app", "SINCE": "v1.4.2"}, 0)],
             ("plan", "Publish only: the app has not been released yet"): [({"SENTENCE": "app has not been released yet"}, 0)],
             ("shadow", "Start the clock"): [({}, 0)],
             ("shadow", "Require the runner's python3 3.12 or later"): [(runner, 0)],
@@ -2248,7 +2316,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                                 "a capped wait still ends inside the job, with its summary line")
 
     def test_wac_cd_plan_ends_inside_its_job_bound_even_when_every_step_uses_its_own(self):
-        """35 + 1 + 38 = 74: the gateway wait's cap, a minute for its last request, and every other step's bound.
+        """35 + 1 + 39 = 75: the gateway wait's cap, a minute for its last request, and every other step's bound.
 
         The gateway wait has no kill switch of its own: it ends PLAN_WAIT_CAP seconds after it starts,
         plus one last request (a token mint and a connection), allowed a minute. Every other step stops at
@@ -2265,12 +2333,12 @@ class ReusableWorkflowTests(unittest.TestCase):
         spec.loader.exec_module(contract)
         wait = math.ceil(contract.PLAN_WAIT_CAP / 60) + 1
         others = sum(step["timeout-minutes"] for step in plan["steps"] if step.get("id") != "contract")
-        self.assertEqual((wait, others, plan["timeout-minutes"]), (36, 38, 74),
+        self.assertEqual((wait, others, plan["timeout-minutes"]), (36, 39, 75),
                          "the sum the docstring and docs/reference/wac-cd.md state")
         self.assertEqual(wait + others, plan["timeout-minutes"], f"{wait} + {others} is plan's bound")
 
     def test_wac_cd_plan_bounds_every_step_but_the_gateway_wait(self):
-        """With 74 minutes for the job, a stalled checkout or git push must not use them all."""
+        """With 75 minutes for the job, a stalled checkout or git push must not use them all."""
         steps = self.wac_cd()["jobs"]["plan"]["steps"]
         for step in steps:
             name = step.get("name") or step.get("uses")

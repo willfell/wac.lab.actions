@@ -60,6 +60,7 @@ nothing.
 | `ci.go_version_file` | optional, `go` only, in place of `go_version`: a repo-relative file such as `go.mod`, `go.work`, `.go-version` or `.tool-versions` that setup-go reads the Go version from, so the profile does not repeat a version the repo already pins; it must exist, and setting it together with `go_version` fails |
 | `ci.apt_packages` | optional; a non-empty list of unique Debian package names, each matching `^[a-z0-9][a-z0-9.+-]*$`, that `wac-ci`'s `checks` job installs before anything else; omit it rather than writing `[]` |
 | `ci.docs_paths` | optional, from `v1.36.0`; a list of repo-relative patterns naming the documentation, which a pull request may change without `checks` running and a push may change without a release (**Documentation paths**, below). Absent is `["docs/**", "mkdocs.yml", "*.md"]`; `[]` means no change ever skips |
+| `ship_paths` | optional, from `v1.39.0`; a non-empty list of repo-relative patterns naming what the app's release ships, so a push that changes none of them, nor a path that always counts, releases nothing (**Shipped paths**, below). Absent means every change releases, as before |
 
 The values file sets `name`, `image` and everything else the `wac-app` chart
 takes. It never sets `app`, `images` or `global`: `wac-cd` writes `app` from the
@@ -87,6 +88,7 @@ whichever the source:
 | `ci.stack`, `node_version`, `go_version`, `go_version_file`, `apt_packages` | `build.stack`, `nodeVersion`, `goVersion`, `goVersionFile`, `aptPackages` (left out when it is `[]` or absent; any other value that is not a non-empty list of names, `0`, `null` and `""` included, is refused as `ci.apt_packages: must be a non-empty list`) |
 | `ci.commands` | every gate's `commands`, in order |
 | `ci.docs_paths` | `delivery.docsPaths`, as it is: absent stays absent, `[]` stays `[]`, and any other value (`null` included) goes on to the check |
+| `ship_paths` | `delivery.shipPaths`, as it is: absent stays absent, and any other value (`null` and `[]` included) goes on to the check |
 | the values file | `runtime` |
 
 The derived profile is validated exactly like the file. An unknown field
@@ -176,6 +178,42 @@ The pattern is quoted as Python's `repr` writes it, so a line feed in one
 reads `\n` and the sentence stays one line. Each entry is checked in turn
 against the rows down to the one for code, then every entry against the
 protected paths, so the first offence is the one named.
+
+## Shipped paths
+
+`ship_paths` names what an app's release ships: the files its images are built
+from and its chart reads. `wac-cd`'s `plan` releases nothing for a push in which
+no changed path, since the newest version with a GitHub Release, is a shipped
+one ([wac-cd](wac-cd.md), **Merges that ship nothing**). It is opt-in: without
+it every push that is not documentation-only releases, as before. It never
+changes `wac-ci`.
+
+The patterns use the documentation paths' grammar (**Documentation paths**,
+above), with no rule on what they may name: `apps/server/**`, `packages/**` and
+`**/package.json` are all accepted. Whatever the list says, these paths always
+count as shipped, so a release that reads them is never skipped:
+
+- anything under `.github/workflows/`, since a settings release refuses to run
+  behind a workflow change it has not released;
+- the protected paths of **Documentation paths**: `.github/wacd.json`, the values
+  file, each image's Dockerfile, the `package.json`, `package-lock.json`,
+  `go.mod` and `go.sum` at the root and at each image's context, and every path a
+  gate command names;
+- each image's `.dockerignore` at its context and `<dockerfile>.dockerignore`
+  beside its Dockerfile.
+
+`wacd-profile.py` prints a `ship_paths` line: empty when the profile sets none,
+else compact JSON `{"patterns": [...], "always": [...]}` with the patterns as
+written and the always-shipped paths above, in that order.
+
+The refusals, for a profile file and a copy alike (a copy's
+`delivery.shipPaths` is checked as the `ship_paths` it derives):
+
+| Value | Sentence |
+| --- | --- |
+| `null`, `[]`, a string, an object, any non-list | `ship_paths: must be a non-empty list of patterns; leave it out to release on every change` |
+| an entry that is not a string, or empty | `ship_paths[<i>]: must be a non-empty string` |
+| an entry outside the grammar | `ship_paths[<i>]: '<pattern>' must be a path relative to the repository root, using only letters, digits and . _ - / *, with no empty, . or .. segment`, or `... may use ** only as a whole segment` |
 
 ## The case table
 

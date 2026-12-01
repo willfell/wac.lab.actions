@@ -64,7 +64,13 @@ patterns that cannot be read or are refused all print `docs_only=false` with
 a `reason=`, so the release goes ahead as it would have, and so does a
 decision not reached within RELEASE_SCOPE_SECONDS: each git call is bounded
 by the time left, and a Release is read only while a whole read fits in it.
-It always exits 0.
+With SHIP_PATHS set (the profile's `ship_paths` line, read by read_ship()),
+a push that is not documentation-only gets a second decision on the same base
+and diff: it prints `docs_only=false`, `unshipped=true` and `since=<tag>` when
+no path is under `.github/workflows/`, in the line's `always` list or matched by
+one of its patterns. SHIP_PATHS set also lets the decision run when
+DOCS_PATHS is missing or `[]`. An unreadable SHIP_PATHS is as if unset. It
+always exits 0.
 
 Paths printed in a reason or a summary are escaped as workflow-command data.
 """
@@ -90,6 +96,7 @@ ALLOWED = re.compile(r"[A-Za-z0-9._*/-]+")
 PACKAGE_FILES = ("package.json", "package-lock.json", "go.mod", "go.sum")
 PROFILE_FILE = ".github/wacd.json"
 GITHUB_DIR = ".github/"
+WORKFLOWS_DIR = ".github/workflows/"
 TOKEN_SPLIT = re.compile(r"[\s;|&()<>]+")
 SHA40 = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -131,6 +138,7 @@ RELEASE_REASONS = {
     "too_many": "more than {count} paths changed since {tag}",
     "github": "a file under .github/ changed since {tag}",
     "outside": "a file outside the documentation paths changed since {tag}",
+    "shipped": "a file the app ships changed since {tag}: {paths}",
     "late": "the changes since the last release could not be read in time",
 }
 
@@ -262,6 +270,61 @@ def check_docs_paths(ci, path, profile):
         fail(here, f"the default pattern {pattern!r} matches {hit}, which the checks or the release read; "
              "set ci.docs_paths without it")
     return list(patterns)
+
+
+def check_ship_paths(patterns, path):
+    """A profile's ship_paths: a non-empty list of patterns in the grammar, any file kind."""
+    if not isinstance(patterns, list) or not patterns:
+        fail(path, "must be a non-empty list of patterns; leave it out to release on every change")
+    for i, pattern in enumerate(patterns):
+        if not isinstance(pattern, str) or not pattern:
+            fail(f"{path}[{i}]", "must be a non-empty string")
+        check_grammar(pattern, f"{path}[{i}]")
+    return list(patterns)
+
+
+def always_shipped(profile):
+    """The exact paths that count as shipped whatever ship_paths says: what the checks or the release read,
+    and each image's .dockerignore files."""
+    paths = protected_paths(profile)
+    for image in profile.get("images") or []:
+        if not isinstance(image, dict):
+            continue
+        if isinstance(image.get("context"), str):
+            context = normalized(image["context"])
+            paths.append(".dockerignore" if context in ("", ".") else f"{context}/.dockerignore")
+        if isinstance(image.get("dockerfile"), str):
+            paths.append(f"{normalized(image['dockerfile'])}.dockerignore")
+    return list(dict.fromkeys(paths))
+
+
+def ship_output(profile):
+    """The ship_paths output line's value: "" when the profile sets none, else its patterns and the always list."""
+    if "ship_paths" not in profile:
+        return ""
+    return json.dumps({"patterns": profile["ship_paths"], "always": always_shipped(profile)}, separators=(",", ":"))
+
+
+def read_ship(text):
+    """(patterns, always) from the ship_paths output, or None when it is unset or cannot be read."""
+    if not text:
+        return None
+    try:
+        value = json.loads(text)
+        patterns, always = value["patterns"], value["always"]
+        check_ship_paths(patterns, "ship_paths")
+    except (ValueError, KeyError, TypeError, ProfileError):
+        return None
+    if not isinstance(always, list) or not all(isinstance(path, str) and path for path in always):
+        return None
+    return patterns, set(always)
+
+
+def shipped(paths, ship):
+    """The paths a release ships: a workflow file, an always-shipped path, or a ship_paths match."""
+    patterns, always = ship
+    return [path for path in paths if path.startswith(WORKFLOWS_DIR) or path in always
+            or any(matches(pattern, path) for pattern in patterns)]
 
 
 def read_patterns(text):
@@ -502,59 +565,75 @@ def diff_paths(base):
 
 
 def release_decision(prefix, environ):
-    """(since tag, "") when only documentation changed since the newest Released version, else ("", reason)."""
+    """(since tag, kind, "") when there is nothing to release since the newest Released version, else ("", "", reason).
+
+    kind is "docs" when only documentation changed, "unshipped" when no changed path is one the app ships."""
     tags, pattern = version_tags(prefix, "HEAD")
     on_head = git("tag", "--points-at", "HEAD").decode("utf-8", "replace").splitlines()
     if any(pattern.fullmatch(tag) for tag in on_head):
-        return "", RELEASE_REASONS["tagged"].format(prefix=prefix)
+        return "", "", RELEASE_REASONS["tagged"].format(prefix=prefix)
+    ship = read_ship(environ.get("SHIP_PATHS", ""))
     text = environ.get("DOCS_PATHS", "")
+    patterns, docs_reason = None, ""
     if not text:
-        return "", RELEASE_REASONS["no_paths"]
-    try:
-        patterns = read_patterns(text)
-    except ProfileError:
-        return "", RELEASE_REASONS["no_paths"]
-    if not patterns:
-        return "", RELEASE_REASONS["never"]
+        docs_reason = RELEASE_REASONS["no_paths"]
+    else:
+        try:
+            patterns = read_patterns(text)
+        except ProfileError:
+            docs_reason = RELEASE_REASONS["no_paths"]
+        else:
+            if not patterns:
+                patterns, docs_reason = None, RELEASE_REASONS["never"]
+    if patterns is None and ship is None:
+        return "", "", docs_reason
     if not tags:
-        return "", RELEASE_REASONS["no_release"]
+        return "", "", RELEASE_REASONS["no_release"]
     release = load_release()
     base = None
     for tag in tags[:MAX_RELEASE_READS]:
         if left() < release.GITHUB_TIMEOUT:
-            return "", RELEASE_REASONS["late"]
+            return "", "", RELEASE_REASONS["late"]
         try:
             if release.release_exists(tag):
                 base = tag
                 break
         except release.ReleaseError:
-            return "", RELEASE_REASONS["unread_release"]
+            return "", "", RELEASE_REASONS["unread_release"]
     if base is None:
         if len(tags) > MAX_RELEASE_READS:
-            return "", RELEASE_REASONS["too_many_releases"].format(count=MAX_RELEASE_READS)
-        return "", RELEASE_REASONS["no_release"]
+            return "", "", RELEASE_REASONS["too_many_releases"].format(count=MAX_RELEASE_READS)
+        return "", "", RELEASE_REASONS["no_release"]
     try:
         paths = diff_paths(f"refs/tags/{base}^{{commit}}")
     except Unread as error:
-        return "", RELEASE_REASONS[str(error)].format(tag=base, count=MAX_DIFF_PATHS)
+        return "", "", RELEASE_REASONS[str(error)].format(tag=base, count=MAX_DIFF_PATHS)
     if not paths:
-        return "", RELEASE_REASONS["nothing"].format(tag=base)
-    verdict = judge(paths, patterns)
-    if verdict is not None:
-        return "", RELEASE_REASONS[verdict[0]].format(tag=base)
-    return base, ""
+        return "", "", RELEASE_REASONS["nothing"].format(tag=base)
+    verdict = judge(paths, patterns) if patterns is not None else None
+    if patterns is not None and verdict is None:
+        return base, "docs", ""
+    if ship is not None:
+        hit = shipped(paths, ship)
+        if not hit:
+            return base, "unshipped", ""
+        return "", "", RELEASE_REASONS["shipped"].format(tag=base, paths=listed(hit))
+    return "", "", RELEASE_REASONS[verdict[0]].format(tag=base)
 
 
 def main_release_scope(prefix):
     DEADLINE[0] = time.monotonic() + RELEASE_SCOPE_SECONDS
     try:
-        since, reason = release_decision(prefix, os.environ)
+        since, kind, reason = release_decision(prefix, os.environ)
     except Unread as error:
-        since, reason = "", RELEASE_REASONS["late" if str(error) == "late" else "diff"].format(tag="the last release")
+        since, kind, reason = "", "", RELEASE_REASONS["late" if str(error) == "late" else "diff"].format(
+            tag="the last release")
     except Exception:
-        since, reason = "", "the changes since the last release could not be read"
-    if since:
+        since, kind, reason = "", "", "the changes since the last release could not be read"
+    if since and kind == "docs":
         print(f"docs_only=true\nsince={since}")
+    elif since and kind == "unshipped":
+        print(f"docs_only=false\nunshipped=true\nsince={since}")
     else:
         print(f"docs_only=false\nreason={escape(reason)}")
     return 0
