@@ -261,11 +261,11 @@ seconds (default `2100`), the bound `deploy` gives a `release`, passed to the
 script as `--wait-timeout` and parsed by the same function `deploy` uses, so
 both jobs accept exactly the same values. `plan`'s wait is capped at 2100
 seconds (35 minutes) whatever the input, while `deploy` honours the full
-`wait_timeout`: `plan` has `timeout-minutes: 74` (GitHub expressions have no
+`wait_timeout`: `plan` has `timeout-minutes: 75` (GitHub expressions have no
 arithmetic, so it cannot be sized from the input), and the cap makes a long
-outage end in `plan`'s own summary line rather than the job timeout. The 74 is
+outage end in `plan`'s own summary line rather than the job timeout. The 75 is
 a strict sum: 35 minutes for the capped wait, one for its last request (a token
-mint and a connection), and 38 for every other step's own kill switch (one to
+mint and a connection), and 39 for every other step's own kill switch (one to
 ten minutes each; `Plan the settings release`'s six hold the status read's 120
 seconds, and `Plan the version`'s ten hold the documentation-only read's 150
 seconds and the first-release status read's 60 on top of the six it had before
@@ -336,7 +336,7 @@ restart, the run summary gains one line after the `### wac-cd deploy` table:
 `The gateway was restarting; the release waited <n> s for it.`
 
 Every other `plan` step has its own `timeout-minutes` (one to ten minutes), so
-only the gateway wait can use most of the job's 74 minutes: a stalled checkout,
+only the gateway wait can use most of the job's 75 minutes: a stalled checkout,
 upload or tag push fails within minutes instead. `wacd-tag.py` bounds each
 call that reaches the remote (`ls-remote`, `push`) at 60 seconds and kills git
 and its transport helpers when it passes, and lets go of git's output 5 seconds
@@ -429,7 +429,8 @@ HEAD and reads the commits since it: any breaking change (`type!:` or a
 `BREAKING CHANGE:` footer) is a major, any `feat` is a minor, and anything else
 is a patch. A repo with no such tag releases `0.1.0`. Every merge to `main`
 releases, except one that changes only documentation (**Documentation-only
-merges** below). The one version is the image tag, the deploy chart version, the git
+merges** below) and, for a profile with `ship_paths`, one that changes nothing
+the app ships (**Merges that ship nothing** below). The one version is the image tag, the deploy chart version, the git
 tag suffix and the GitHub Release name. Baton keeps its own version rules, so
 it passes `version_source: caller` and its computed `version`; an empty
 `version` there is a `none` run that ends green. A computed tag that already
@@ -500,6 +501,26 @@ its `wacd profile: ci.docs_paths...` sentence, as any refused profile setting
 does, so `plan` fails, nothing is tagged, built or released, and every run of
 the app, a settings or rollback dispatch included, fails there until the
 list is fixed in the file or in hemi's copy.
+
+**Merges that ship nothing.** From `v1.39.0`, a profile may set `ship_paths`
+([The wacd profile](wacd-profile.md), **Shipped paths**), which `plan` reads as
+the `ship_paths` line of `Read the wacd profile`. On the same push, against the
+same base B and the same diff, when the diff is not documentation-only and no
+path in it (both names of a rename) is under `.github/workflows/`, is one of
+the profile's always-shipped paths or matches a `ship_paths` pattern, the run
+is `mode: none` with an empty version and tag, no tag is claimed, the step
+`Nothing to release: nothing the app ships changed` concludes `success` with the
+annotation `wac-cd: nothing to release: nothing <app> ships changed since <tag>.`
+(it is `skipped` in every other run), and the `### wac-cd plan` summary gains
+the line `nothing to release: nothing <app> ships changed since <tag>.`. A
+documentation-only push is still reported as one. Otherwise the log names the
+first shipped paths: `wac-cd: a release, since a file the app ships changed
+since <tag>: <paths>`. The decision is cumulative: B is the newest version that
+ran, so a shipped change merged under an earlier run that never released is in
+the diff and releases. Everything that releases under the documentation-only
+rule above releases here too, and so does a `ship_paths` line that cannot be
+read; with `ship_paths` set, missing or `[]` documentation paths no longer stop
+the decision, since the shipped paths decide alone.
 
 A documentation-only run of an older commit, such as "Re-run all jobs" on an
 old push run after `main` gained a newer tag, now ends green with `mode:
@@ -1029,8 +1050,9 @@ claim) fails `Plan the settings release` or `Plan the version` itself.
 `cd / retag` and `cd / deploy` jobs concluded `success`. The run summary says
 `mode: settings` or `mode: none (<reason>)`. A green run that released
 nothing means exactly one thing, superseded; a push that released nothing
-because only documentation changed is told apart by its `Nothing to release:
-only documentation changed` step, the last row below. `wac-cd` never undoes the
+because only documentation changed, or nothing the app ships changed, is told
+apart by its `Nothing to release: only documentation changed` or `Nothing to
+release: nothing the app ships changed` step, the last two rows below. `wac-cd` never undoes the
 gateway's patch: after `Release through the gateway` succeeds the Application
 points at V' whatever happens next.
 
@@ -1049,6 +1071,7 @@ points at V' whatever happens next.
 | Cancelled | `cancelled` | the run's conclusion; `cd / deploy` `success` or its step `Release through the gateway` `success` says the patch landed | if `cd / plan` succeeded | if `cd / retag` succeeded | only if `Release through the gateway` succeeded |
 | Released | `success` | `cd / retag` `success` and `cd / deploy` `success` | yes | yes | yes |
 | Nothing to release: only documentation changed (a push, never a settings run) | `success` | `cd / plan` `success` with its step `Nothing to release: only documentation changed` `success`, and `cd / shadow`, `cd / build`, `cd / retag`, `cd / publish`, `cd / deploy` and `cd / github-release` all `skipped`; summary `nothing to release: only documentation changed since <tag>.` | no | no | no |
+| Nothing to release: nothing the app ships changed (a push with `ship_paths`, never a settings run) | `success` | `cd / plan` `success` with its step `Nothing to release: nothing the app ships changed` `success`, and `cd / shadow`, `cd / build`, `cd / retag`, `cd / publish`, `cd / deploy` and `cd / github-release` all `skipped`; summary `nothing to release: nothing <app> ships changed since <tag>.` | no | no | no |
 
 `Release through the gateway` asks for the release and then waits, within
 `wait_timeout`, for the gateway's proof that it rolled out. A refused release

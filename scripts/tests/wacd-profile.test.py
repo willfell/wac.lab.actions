@@ -92,9 +92,12 @@ NOT_A_CASE = {
 # file and needs a profile case of its own.
 CONTRACT_ONLY = {"from_contract", "contract_object", "contract_field"}
 # wacd-docs.py's refusals that only its match command and the scope steps make,
-# with the field path `pattern` or `docs_paths`; every other one is a profile's.
+# with the field path `pattern` or `docs_paths`; every other one is a profile's,
+# under `ci.docs_paths` or, for SHIP_ONLY, `ship_paths`.
 MATCH_ONLY = {"check_grammar"}
 SCOPE_ONLY = {"read_patterns"}
+# wacd-docs.py's refusals of the profile's ship_paths, whose field path is `ship_paths`.
+SHIP_ONLY = {"check_ship_paths"}
 
 
 def text_pattern(node, what):
@@ -253,7 +256,8 @@ class CaseTableTest(unittest.TestCase):
                 if kind == MATCH:
                     sentences = [s.removeprefix("pattern: ") for s in sentences]
                 else:
-                    sentences = [s.split(": ", 1)[1] for s in sentences if s.startswith("ci.docs_paths")]
+                    field = "ship_paths" if function in SHIP_ONLY else "ci.docs_paths"
+                    sentences = [s.split(": ", 1)[1] for s in sentences if s.startswith(field)]
                 message = regex.pattern.split(re.escape(": "), 1)[1]
                 if not any(re.fullmatch(message, sentence) for sentence in sentences):
                     missing.append(f"line {line} in wacd-docs.py {function}: no {kind} case matches {message}")
