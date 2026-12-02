@@ -17,12 +17,24 @@ class Size(str):
     pass
 
 
+class Pinned(str):
+    pass
+
+
 PORTABLE_SIZE = 'vars.CI_RUNNER_PORTABLE'
 # A portable job may run on wac.lab.laptop's laptop-small, which cannot reach
 # the mini's cluster network; the fallback keeps it on ci-small when the
 # variable is unset.
 PORTABLE = re.compile(r'^(?:inputs\.runner\s*\|\|\s*)?vars\.CI_RUNNER_PORTABLE\s*\|\|\s*vars\.CI_RUNNER_SMALL$')
 CLUSTER = re.compile(r'svc\.cluster\.local|localhost:30500|ci-deploy|registry\.network', re.I)
+# A repository-level variable naming one mini pool by its own name, with no
+# organization value: unset, runs-on resolves empty and the job fails rather
+# than landing elsewhere. So it takes no fallback and stands alone as a job's
+# whole runs-on, never handed to a called workflow or mixed with other labels.
+# The pools it names are on the mini, so its jobs may reference the cluster.
+EXPRESSION = re.compile(r'\$\{\{\s*(.*?)\s*\}\}')
+PINNED = re.compile(r'^vars\.CI_RUNNER_PINNED$')
+PINNED_ALONE = 'vars.CI_RUNNER_PINNED stands alone as a job\'s whole runs-on: ${{ vars.CI_RUNNER_PINNED }}, with no fallback'
 INPUT_OR_SIZE = re.compile(r'^(?:inputs\.build_runner\s*\|\|\s*)?inputs\.runner\s*\|\|\s*(vars\.CI_RUNNER_(?:SMALL|STANDARD|LARGE))$')
 
 
@@ -82,12 +94,16 @@ def labels_for(value, matrix, reusable=False):
         raise ValueError('runner must resolve to a nonempty label')
     if '${{' not in value:
         return [value]
-    expr = re.fullmatch(r'\$\{\{\s*(.*?)\s*\}\}', value)
+    expr = EXPRESSION.fullmatch(value)
     if not expr:
         raise ValueError('unsupported runner interpolation')
     body = expr[1]
     if SIZE.fullmatch(body):
         return [Size(body)]
+    if PINNED.fullmatch(body):
+        return [Pinned(body)]
+    if 'CI_RUNNER_PINNED' in body:
+        raise ValueError(PINNED_ALONE)
     if PORTABLE.fullmatch(body):
         return [Size(PORTABLE_SIZE)]
     if 'CI_RUNNER_PORTABLE' in body:
@@ -104,7 +120,7 @@ def labels_for(value, matrix, reusable=False):
         return labels_for(values, {}, reusable)
     if body == 'inputs.runner' and reusable:
         return []
-    raise ValueError('unsupported dynamic runner expression: name a size, vars.CI_RUNNER_SMALL, vars.CI_RUNNER_STANDARD, vars.CI_RUNNER_LARGE or vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL')
+    raise ValueError('unsupported dynamic runner expression: name a size, vars.CI_RUNNER_SMALL, vars.CI_RUNNER_STANDARD, vars.CI_RUNNER_LARGE or vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL, or as a job\'s whole runs-on vars.CI_RUNNER_PINNED')
 
 
 KEY = r'[A-Za-z_][A-Za-z0-9_-]*'
@@ -193,13 +209,21 @@ def fleet_scan(path, repository, transitional=(), hosts=()):
             except ValueError as exc:
                 findings.append((name, key, str(exc)))
                 continue
+            if any(isinstance(label, Pinned) for label in labels):
+                if key != 'runs-on':
+                    findings.append((name, key, 'a called workflow\'s jobs are not visible here, so it cannot be handed vars.CI_RUNNER_PINNED'))
+                    continue
+                whole = EXPRESSION.fullmatch(value) if isinstance(value, str) else None
+                if not (whole and PINNED.fullmatch(whole[1])):
+                    findings.append((name, key, PINNED_ALONE))
+                    continue
             if PORTABLE_SIZE in labels:
                 if key != 'runs-on':
                     findings.append((name, key, 'a called workflow\'s jobs are not visible here, so it cannot be handed vars.CI_RUNNER_PORTABLE'))
                 elif CLUSTER.search(yaml.safe_dump(job)):
                     findings.append((name, key, 'vars.CI_RUNNER_PORTABLE jobs may run off the cluster network; this job references the cluster (svc.cluster.local, localhost:30500, ci-deploy or registry.network)'))
             for label in labels:
-                if isinstance(label, Size) or label in allowed:
+                if isinstance(label, (Size, Pinned)) or label in allowed:
                     continue
                 if organization:
                     findings.append((name, key, f'literal runner label {label!r}; organization jobs name a size variable'))
