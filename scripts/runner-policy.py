@@ -1,6 +1,8 @@
 """Validate fleet routing, retaining the pre-v1.18 legacy scanner unchanged."""
 
 import argparse
+from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
 import re
@@ -132,7 +134,7 @@ ROUTER_ACTION = re.compile(r'^willfell/wac\.lab\.actions/lab-route@[A-Za-z0-9._/
 LOADER_ENV = re.compile(r'^(PATH|BASH_ENV|ENV|LD_.*|PYTHON.*)$', re.I)
 
 
-def routed_runner(value, name, job, jobs, repository, reusable, workflow_env=None):
+def routed_runner(value, name, job, jobs, repository, reusable, workflow_env=None, policy=None):
     """Check `fromJSON(needs.<J>.outputs.runners).<key>`; None when value is not that form.
 
     The labels come from a lab-route step whose `lab` and `overflow` are sizes,
@@ -165,6 +167,14 @@ def routed_runner(value, name, job, jobs, repository, reusable, workflow_env=Non
         return f'workflow env {loader[0]} would change how lab-route runs'
     inputs = step.get('with') or {}
     for field in ('lab', 'overflow'):
+        if policy is not None:
+            try:
+                labels = policy_labels(inputs.get(field), {}, reusable, policy)
+            except ValueError:
+                labels = []
+            if len(labels) != 1 or not isinstance(labels[0], Variable) or labels[0] in policy.scoped:
+                return f'lab-route with.{field} must name a declared variable with an organization value'
+            continue
         try:
             labels = labels_for(inputs.get(field), {}, reusable)
         except ValueError:
@@ -232,6 +242,275 @@ def fleet_scan(path, repository, transitional=(), hosts=()):
     return findings
 
 
+POLICY_VARIABLE = 'CI_RUNNER_POLICY'
+POLICY_KEYS = ('variables', 'cluster', 'scoped', 'jobs')
+VARIABLE_NAME = re.compile(r'^CI_RUNNER_[A-Z0-9_]+$')
+REPOSITORY_NAME = re.compile(r'^[A-Za-z0-9._-]+$')
+JOB_KEY = re.compile(r'^[A-Za-z0-9._-]+\.ya?ml/[A-Za-z_][A-Za-z0-9_-]*$')
+REQUIRED_VARIABLES = ('CI_RUNNER_PORTABLE', 'CI_RUNNER_SMALL')
+
+
+@dataclass(frozen=True)
+class Label:
+    """A listed job's literal runs-on: each alternative is one whole runs-on value, a
+    label or a list of labels, and the job (or each row of its matrix) names exactly one."""
+
+    alternatives: tuple
+
+
+@dataclass(frozen=True)
+class Policy:
+    variables: frozenset
+    cluster: frozenset
+    scoped: dict
+    jobs: dict
+
+
+def _refuse(message):
+    raise ValueError(f'{POLICY_VARIABLE} {message}')
+
+
+def _no_duplicates(pairs):
+    seen = {}
+    for key, value in pairs:
+        if key in seen:
+            _refuse(f'repeats the key {key!r}')
+        seen[key] = value
+    return seen
+
+
+def _names(value, where):
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        _refuse(f'{where} must be a list of names')
+    if len(set(value)) != len(value):
+        _refuse(f'{where} repeats a name')
+    return frozenset(value)
+
+
+def _label(value, where):
+    if set(value) != {'label'}:
+        _refuse(f'{where} must be a variable name or {{"label": ...}} alone')
+    entry = value['label']
+    alternatives = [entry] if isinstance(entry, str) else entry
+    if not isinstance(alternatives, list) or not alternatives:
+        _refuse(f'{where} label must be a label or a nonempty list of runs-on values')
+    built = []
+    for alternative in alternatives:
+        if isinstance(alternative, str) and alternative:
+            built.append(alternative)
+        elif isinstance(alternative, list) and alternative and all(isinstance(item, str) and item for item in alternative):
+            built.append(tuple(alternative))
+        else:
+            _refuse(f'{where} label has an empty or non-text runs-on value')
+    return Label(tuple(built))
+
+
+def load_policy(text):
+    """The fleet policy in ``text``, the value of vars.CI_RUNNER_POLICY; None when unset or empty.
+
+    Anything malformed is refused whole, so a bad value never applies in part.
+    """
+    if text is None or not text.strip():
+        return None
+    try:
+        value = json.loads(text, object_pairs_hook=_no_duplicates)
+    except json.JSONDecodeError as exc:
+        _refuse(f'is not JSON: {exc}')
+    if not isinstance(value, dict) or tuple(sorted(value)) != tuple(sorted(POLICY_KEYS)):
+        _refuse(f'must be an object with exactly the keys {", ".join(POLICY_KEYS)}')
+    variables = _names(value['variables'], 'variables')
+    bad = sorted(name for name in variables if not VARIABLE_NAME.match(name))
+    if bad:
+        _refuse(f'declares {bad[0]!r}, which is not CI_RUNNER_<NAME>')
+    for name in REQUIRED_VARIABLES:
+        if name not in variables:
+            _refuse(f'must declare {name}: the portable fallback form names it in every repository')
+    cluster = _names(value['cluster'], 'cluster')
+    if not cluster <= variables:
+        _refuse(f'cluster names {sorted(cluster - variables)[0]!r}, which variables does not declare')
+    if 'CI_RUNNER_SMALL' not in cluster:
+        _refuse('cluster must name CI_RUNNER_SMALL')
+    if not isinstance(value['scoped'], dict):
+        _refuse('scoped must map a variable to its repositories')
+    scoped = {}
+    for name, repositories in value['scoped'].items():
+        if name not in variables:
+            _refuse(f'scoped names {name!r}, which variables does not declare')
+        names = _names(repositories, f'scoped {name}')
+        if not names or not all(REPOSITORY_NAME.match(repo) for repo in names):
+            _refuse(f'scoped {name} must list at least one repository name')
+        scoped[name] = names
+    if not isinstance(value['jobs'], dict):
+        _refuse('jobs must map a repository to its listed jobs')
+    jobs = {}
+    for repository, listed in value['jobs'].items():
+        if not REPOSITORY_NAME.match(repository) or not isinstance(listed, dict):
+            _refuse(f'jobs {repository!r} must be a repository name mapping workflow/job keys')
+        entries = {}
+        for key, entry in listed.items():
+            where = f'jobs {repository} {key}'
+            if not JOB_KEY.match(key):
+                _refuse(f'{where} must be <workflow file>/<job id>')
+            if isinstance(entry, str):
+                if entry not in variables:
+                    _refuse(f'{where} names {entry!r}, which variables does not declare')
+                entries[key] = entry
+            elif isinstance(entry, dict):
+                entries[key] = _label(entry, where)
+            else:
+                _refuse(f'{where} must be a variable name or {{"label": ...}}')
+        jobs[repository] = entries
+    return Policy(variables, cluster, scoped, jobs)
+
+
+DECLARED = re.compile(r'^(?:(?:inputs\.build_runner\s*\|\|\s*)?inputs\.runner\s*\|\|\s*)?vars\.(CI_RUNNER_[A-Z0-9_]+)$')
+ALONE = re.compile(r'^vars\.(CI_RUNNER_[A-Z0-9_]+)$')
+ANY_VARIABLE = re.compile(r'vars\.(CI_RUNNER_[A-Z0-9_]+)')
+
+
+class Variable(str):
+    pass
+
+
+def policy_labels(value, matrix, reusable, policy):
+    """Every variable or literal label a runner value can resolve to under ``policy``."""
+    if isinstance(value, list):
+        if not value:
+            raise ValueError('runner must resolve to a nonempty label')
+        return [label for item in value for label in policy_labels(item, matrix, reusable, policy)]
+    if isinstance(value, dict):
+        if not value.get('labels'):
+            raise ValueError('runner must resolve to a nonempty label')
+        return policy_labels(value['labels'], matrix, reusable, policy)
+    if not isinstance(value, str) or not value:
+        raise ValueError('runner must resolve to a nonempty label')
+    if '${{' not in value:
+        return [value]
+    expr = EXPRESSION.fullmatch(value)
+    if not expr:
+        raise ValueError('unsupported runner interpolation')
+    body = expr[1]
+    if PORTABLE.fullmatch(body):
+        return [Variable('CI_RUNNER_PORTABLE')]
+    declared = DECLARED.fullmatch(body)
+    if declared:
+        name = declared[1]
+        if name not in policy.variables:
+            raise ValueError(f'vars.{name} is not a variable the fleet file declares ({", ".join(sorted(policy.variables))})')
+        if name in policy.scoped and not ALONE.fullmatch(body):
+            raise ValueError(f'vars.{name} has no organization value, so it stands alone as a job\'s whole runs-on, with no fallback')
+        return [Variable(name)]
+    for name in ANY_VARIABLE.findall(body):
+        if name in policy.scoped:
+            raise ValueError(f'vars.{name} has no organization value, so it stands alone as a job\'s whole runs-on, with no fallback')
+    ref = re.fullmatch(r'matrix\.([A-Za-z0-9_-]+)', body)
+    if ref:
+        values = list(matrix.get(ref[1], []))
+        values += [row[ref[1]] for row in matrix.get('include', []) if ref[1] in row]
+        if not values:
+            raise ValueError('runner matrix must have visible values')
+        return policy_labels(values, {}, reusable, policy)
+    if body == 'inputs.runner' and reusable:
+        return []
+    raise ValueError('unsupported dynamic runner expression: name a declared variable, with an optional inputs.runner || or inputs.build_runner || inputs.runner || before it, or vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL')
+
+
+def _runs_on_values(value, matrix):
+    """The whole runs-on values a job can take: its own, or each its matrix gives it."""
+    if isinstance(value, str):
+        expr = EXPRESSION.fullmatch(value)
+        ref = re.fullmatch(r'matrix\.([A-Za-z0-9_-]+)', expr[1]) if expr else None
+        if ref:
+            values = list(matrix.get(ref[1], []))
+            values += [row[ref[1]] for row in matrix.get('include', []) if ref[1] in row]
+            return values
+    return [value]
+
+
+def _is_alternative(value, label):
+    for alternative in label.alternatives:
+        if isinstance(alternative, str) and value == alternative:
+            return True
+        if isinstance(alternative, tuple) and isinstance(value, list) and tuple(value) == alternative:
+            return True
+    return False
+
+
+def policy_scan(path, repository, policy):
+    """Judge one workflow under ``policy``; the findings and the ``<file>/<job>`` keys seen."""
+    repo = repository.split('/', 1)[-1]
+    listed = policy.jobs.get(repo, {})
+    doc = yaml.safe_load(path.read_text()) or {}
+    triggers = doc.get('on', doc.get(True, {})) or {}
+    reusable = isinstance(triggers, dict) and 'workflow_call' in triggers
+    findings = []
+    seen = set()
+    jobs = doc.get('jobs') or {}
+    workflow_env = doc.get('env') if isinstance(doc.get('env'), dict) else {}
+    for name, job in jobs.items():
+        key = f'{path.name}/{name}'
+        seen.add(key)
+        matrix = (job.get('strategy') or {}).get('matrix') or {}
+        if not isinstance(matrix, dict):
+            matrix = {}
+        stated = listed.get(key)
+        if isinstance(stated, Label):
+            if 'runs-on' in job:
+                given = [('runs-on', job['runs-on'])]
+            else:
+                given = [(f'with.{field}', (job.get('with') or {})[field]) for field in ('runner', 'build_runner') if 'uses' in job and field in (job.get('with') or {})]
+            if not given:
+                findings.append((name, 'runs-on', f'{repo} lists {key} to run on {list(stated.alternatives)!r}, but the job names no runner'))
+            for field, value in given:
+                if not all(_is_alternative(each, stated) for each in _runs_on_values(value, matrix)):
+                    findings.append((name, field, f'{repo} lists {key} to run on {list(stated.alternatives)!r}; its {field} must be exactly one of those'))
+            continue
+        values = []
+        if 'runs-on' in job:
+            routed = routed_runner(job['runs-on'], name, job, jobs, repository, reusable, workflow_env, policy=policy)
+            if routed:
+                findings.append((name, 'runs-on', routed))
+            elif routed is None:
+                values.append(('runs-on', job['runs-on']))
+        for field in ('runner', 'build_runner'):
+            if 'uses' in job and field in (job.get('with') or {}):
+                values.append((f'with.{field}', job['with'][field]))
+        named = set()
+        for field, value in values:
+            try:
+                labels = policy_labels(value, matrix, reusable, policy)
+            except ValueError as exc:
+                findings.append((name, field, str(exc)))
+                continue
+            variables = {label for label in labels if isinstance(label, Variable)}
+            named |= variables
+            for label in labels:
+                if not isinstance(label, Variable):
+                    findings.append((name, field, f'literal runner label {label!r}; name a declared variable, or list {key} under jobs in the fleet file'))
+            for variable in sorted(variables & set(policy.scoped)):
+                if field != 'runs-on':
+                    findings.append((name, field, f'a called workflow\'s jobs are not visible here, so it cannot be handed vars.{variable}'))
+                elif repo not in policy.scoped[variable]:
+                    findings.append((name, field, f'vars.{variable} is read only by {", ".join(sorted(policy.scoped[variable]))}'))
+                else:
+                    whole = EXPRESSION.fullmatch(value) if isinstance(value, str) else None
+                    if not (whole and ALONE.fullmatch(whole[1])):
+                        findings.append((name, field, f'vars.{variable} has no organization value, so it stands alone as a job\'s whole runs-on: ${{{{ vars.{variable} }}}}'))
+            outside = sorted(variables - policy.cluster)
+            if outside and field != 'runs-on':
+                findings.append((name, field, f'a called workflow\'s jobs are not visible here, so it cannot be handed vars.{outside[0]}, which may run off the cluster network'))
+            elif outside and CLUSTER.search(yaml.safe_dump(job)):
+                findings.append((name, field, f'vars.{outside[0]} may run off the cluster network; this job references the cluster (svc.cluster.local, localhost:30500, ci-deploy or registry.network), so it names one of {", ".join(sorted(policy.cluster))}'))
+        if isinstance(stated, str) and named != {stated}:
+            findings.append((name, 'runs-on', f'{repo} lists {key} on vars.{stated}; it names {", ".join(sorted(named)) or "no variable"}'))
+    return findings, seen
+
+
+def missing_listed_jobs(policy, repository, seen):
+    """The jobs ``policy`` lists for ``repository`` that no scanned workflow defines."""
+    return sorted(set(policy.jobs.get(repository.split('/', 1)[-1], {})) - set(seen))
+
+
 def split_labels(value):
     return tuple(part for part in re.split(r'[\s,]+', value) if part)
 
@@ -247,11 +526,26 @@ def main():
     if args.policy == 'legacy' and (not args.runner or args.runner == 'ubuntu-latest'):
         print('runner policy: legacy scan is unarmed')
         return 0
+    repository = os.environ.get('GITHUB_REPOSITORY', '')
+    data = None
+    if args.policy == 'fleet' and repository.startswith('wacwini/'):
+        try:
+            data = load_policy(os.environ.get(POLICY_VARIABLE))
+        except ValueError as exc:
+            print(f'::error::runner policy: {exc}')
+            return 1
     paths = sorted([*args.directory.glob('*.yml'), *args.directory.glob('*.yaml')])
     failed = False
+    seen = set()
     for path in paths:
         try:
-            findings = legacy_scan(path) if args.policy == 'legacy' else fleet_scan(path, os.environ.get('GITHUB_REPOSITORY', ''), split_labels(args.transitional_labels), split_labels(args.allowed_host_labels))
+            if args.policy == 'legacy':
+                findings = legacy_scan(path)
+            elif data is not None:
+                findings, keys = policy_scan(path, repository, data)
+                seen |= keys
+            else:
+                findings = fleet_scan(path, repository, split_labels(args.transitional_labels), split_labels(args.allowed_host_labels))
         except (ValueError, yaml.YAMLError) as exc:
             print(f'::error file={path}::runner policy: {exc}')
             failed = True
@@ -262,8 +556,13 @@ def main():
     if not paths:
         print('::error::runner policy found no workflows')
         failed = True
+    if data is not None and paths:
+        for key in missing_listed_jobs(data, repository, seen):
+            print(f'::error::runner policy: {repository.split("/", 1)[-1]} lists {key}, which no workflow defines')
+            failed = True
     if not failed:
-        print(f'runner policy: {args.policy} accepted {len(paths)} workflows')
+        source = f' from {POLICY_VARIABLE}' if data is not None else ''
+        print(f'runner policy: {args.policy} accepted {len(paths)} workflows{source}')
     return int(failed)
 
 

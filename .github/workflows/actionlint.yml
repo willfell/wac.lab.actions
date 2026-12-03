@@ -71,6 +71,7 @@ jobs:
           POLICY_RUNNER: ${{ inputs.runner }}
           TRANSITIONAL_LABELS: ${{ inputs.transitional_labels }}
           ALLOWED_HOST_LABELS: ${{ inputs.allowed_host_labels }}
+          CI_RUNNER_POLICY: ${{ vars.CI_RUNNER_POLICY }}
         run: |
           /usr/bin/python3 .runner-policy-gate/scripts/runner-policy.py \
             --policy "$RUNNER_POLICY" --runner "$POLICY_RUNNER" \

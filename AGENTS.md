@@ -119,7 +119,11 @@ inputs, outputs and the incident history behind its design.
    `CI_RUNNER_LARGE` variables, plus `CI_RUNNER_PORTABLE || CI_RUNNER_SMALL`
    for jobs that reference nothing in the mini's cluster, and a bare
    `CI_RUNNER_PINNED` as a job's whole `runs-on` (see
-   docs/reference/actionlint.md). This public repository's own CI uses the literal
+   docs/reference/actionlint.md). When the caller's organization sets
+   `CI_RUNNER_POLICY`, the variables, cluster variables, scoped variables and
+   listed jobs come from it instead, and while it is unset or empty the policy
+   is the built-in one above (`scripts/tests/runner-policy.test.py` holds both,
+   and the unset case to v1.40.0's output). This public repository's own CI uses the literal
    `ubuntu-24.04-arm` and smoke-tests ubuntu-latest as its explicit policy
    exception.
 5. Composite actions carry `name`, `description` and `runs.using: composite`;
@@ -153,6 +157,11 @@ inputs, outputs and the incident history behind its design.
     its `docs/reference/` page, and `test_docs.py` fails when that page, the
     `CHANGELOG.md` owner table, `README.md`, `docs/index.md` or this file's
     Layout falls out of step with the components.
+12. A release never changes which runner variable a helper job here names
+    unless that job's need changed. Every consumer's lint, docs and gate
+    helpers run on the variable this repository chose, so moving one moves
+    every caller's job at their next bump, with no change in their repository
+    to review.
 
 ## Boundaries
 
