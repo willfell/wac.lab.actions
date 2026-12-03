@@ -42,9 +42,8 @@ and `allowed_host_labels`. There are three sizes: small, standard, and large;
 large is for heavy test suites. A job that needs nothing from the mini's
 cluster may also use `${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}`,
 optionally preceded by `inputs.runner ||`. `CI_RUNNER_PORTABLE` is `lab-small`,
-a label that both the mini's `ci-small` and the MacBook's `laptop-small`
-(wacwini/wac.lab.laptop) carry, and the laptop cannot reach the cluster
-network. So the policy refuses the portable form without its
+a label that both the mini's `ci-portable` and the second mini's `mini2-small`
+carry, and the second mini cannot reach the mini's cluster network. So the policy refuses the portable form without its
 `|| vars.CI_RUNNER_SMALL` fallback, in `with.runner` or `with.build_runner`
 (a called workflow's jobs are not visible to it), and on any job whose
 definition mentions `svc.cluster.local`, `localhost:30500`, `ci-deploy` or
@@ -71,6 +70,71 @@ form `['<key>']` when `<route>` is a needed job in the same workflow whose
 `outputs.runners` comes from a `lab-route` step with size-variable `lab` and
 `overflow` and `<key>` in its `jobs`; see [lab-route](lab-route.md). Every other
 `needs.*` or `fromJSON` runner stays rejected.
+
+## The policy from `CI_RUNNER_POLICY`
+
+Everything above is the policy while the caller's organization variable
+`CI_RUNNER_POLICY` is unset or empty, and outside `wacwini` and under
+`runner_policy: legacy` always. When a `wacwini` caller runs the fleet policy
+and the variable holds a value, the rules come from it instead. wac.lab.iac
+writes it from wacwini/wac.lab's `k8s/generated/fleet/fleet.json`, which is
+rendered from `k8s/values/ci/arc-runners.pools.yaml`, so a route added to that
+file reaches this check with no release here. The routing step reads it through
+its `env`; no `runs-on` reads it, so a bad value can fail lint and never moves a
+job.
+
+The value is compact JSON with exactly four keys:
+
+```json
+{
+  "variables": ["CI_RUNNER_LARGE", "CI_RUNNER_PINNED", "CI_RUNNER_PORTABLE", "CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
+  "cluster": ["CI_RUNNER_PINNED", "CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
+  "scoped": {"CI_RUNNER_PINNED": ["marbles"]},
+  "jobs": {
+    "marbles": {"ci.yml/visual": "CI_RUNNER_PINNED"},
+    "wac.lab.remote": {"ci.yml/server": {"label": "rpo-mac-mini"}},
+    "sauce": {"ci.yml/preflight": {"label": ["sauce", ["self-hosted", "macOS", "ARM64"]]}}
+  }
+}
+```
+
+- `variables`: every variable a job may name, each `CI_RUNNER_<NAME>`, with
+  `CI_RUNNER_PORTABLE` and `CI_RUNNER_SMALL` always among them, since the
+  portable fallback form names both.
+- `cluster`: the variables whose every lane is answered by the mini alone, a
+  subset of `variables` that always holds `CI_RUNNER_SMALL`.
+- `scoped`: each variable with no organization value, to the repository names
+  that may read it, at least one each.
+- `jobs`: repository name, then `<workflow file>/<job id>`, to the one variable
+  that job must name, or to `{"label": ...}`: a label, or a list of whole
+  `runs-on` values (a label or a list of labels), for a job outside the
+  variable scheme.
+
+A value that is not exactly that shape, including one that repeats a key, fails
+lint with one error naming `CI_RUNNER_POLICY` and is applied in no part.
+
+The four rules:
+
+1. Every `runs-on`, `with.runner` and `with.build_runner` names a declared
+   variable as `vars.X`, `inputs.runner || vars.X`,
+   `inputs.build_runner || inputs.runner || vars.X`, the portable fallback
+   form, a matrix of those, a `lab-route` output whose `lab` and `overflow` name
+   declared variables with an organization value, or bare `inputs.runner` in a
+   `workflow_call` workflow. Plain `vars.CI_RUNNER_PORTABLE` is accepted.
+   A literal label, an undeclared variable and any other expression fail.
+   `allowed_host_labels` admits nothing.
+2. A scoped variable is read only by a repository listed under it, only as a
+   job's whole `runs-on` (`${{ vars.X }}`), never in a fallback, a list, a
+   matrix or a called workflow's input.
+3. A job whose definition mentions `svc.cluster.local`, `localhost:30500`,
+   `ci-deploy` or `registry.network` names only cluster variables. A variable
+   that is not a cluster variable is never handed to a called workflow, whose
+   jobs are not visible here: `CI_RUNNER_LARGE`'s repository overrides send
+   jobs to the second mini or AWS, which cannot reach the registry.
+4. A job listed under `jobs` names exactly its variable, or its `runs-on` (or a
+   called workflow's `with.runner`), and each value its matrix gives it, is
+   exactly one of its label's values. A listed job that no workflow defines
+   fails, naming it.
 
 Helpers bill at most two minutes per private-repository job. Tests, builds,
 Docker and deployment jobs stay on our runners. Public-repository jobs are free.
