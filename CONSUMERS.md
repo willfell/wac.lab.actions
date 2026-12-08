@@ -27,7 +27,7 @@ wac.lab's `tofu-plan.yml`, `tofu-apply.yml` and `tofu-drift.yml` were removed on
 fixed its nav for the `techdocs / gate`. jack-creek-patch's default branch is `dev`, which is
 what this table records. The three `nextjs-site-deploy` callers (fellhoelter-consulting, will-fell and jack-creek-patch, read on 2026-11-19 UTC from `main`, `main` and `dev`) pass nothing the bump to `v1.36.0` changes: its inputs, secrets and the caller job's `id-token: write` and `contents: read` stay as they are. `sauce` lives at `wacwini/sauce` and still pins
 `v1.10.5`; the personal `willfell` repositories (`ero-copilot-iac`,
-`homebrew-sauce`, `mac-config`) pin older tags and are listed as they are.
+`homebrew-sauce`) pin older tags and are listed as they are.
 
 Three workflows also check out this repository at a tag to run its scripts
 directly, through `actions/checkout` with `repository: willfell/wac.lab.actions`
@@ -56,7 +56,6 @@ wacwini/wac.lab `.github/workflows/warehouse-image.yml` and
 | `actionlint` | wacwini/will-fell | `.github/workflows/pr.yml` | `v1.28.0` |
 | `actionlint` | willfell/ero-copilot-iac | `.github/workflows/lint.yml` | `v1.7.1` |
 | `actionlint` | willfell/homebrew-sauce | `.github/workflows/ci.yml` | `v1.19.0` |
-| `actionlint` | willfell/mac-config | `.github/workflows/ci.yml` | `v1.12.0` |
 | `agents-md` | wacwini/baton | `.github/workflows/ci.yml` | `v1.27.0` |
 | `agents-md` | wacwini/ero.egnyte.agents | `.github/workflows/ci.yml` | `v1.28.0` |
 | `agents-md` | wacwini/wac.ai.ag | `.github/workflows/ci.yml` | `v1.28.0` |
