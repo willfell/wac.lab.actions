@@ -24,7 +24,7 @@ class Pinned(str):
 
 
 PORTABLE_SIZE = 'vars.CI_RUNNER_PORTABLE'
-# A portable job may run on wac.lab.laptop's laptop-small, which cannot reach
+# A portable job may run on the second mini's mini2-small, which cannot reach
 # the mini's cluster network; the fallback keeps it on ci-small when the
 # variable is unset.
 PORTABLE = re.compile(r'^(?:inputs\.runner\s*\|\|\s*)?vars\.CI_RUNNER_PORTABLE\s*\|\|\s*vars\.CI_RUNNER_SMALL$')
