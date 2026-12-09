@@ -194,20 +194,50 @@ class DocsTests(unittest.TestCase):
 
         consuming = flat(ROOT / "docs" / "guides" / "consuming.md")
         for rule in (
-            "Pin every wac.lab.actions workflow, action and checkout at `@main`. A merge to `main` reaches every"
-            " consumer at its next run, so `main` stays backward compatible: inputs and outputs are only added, and a"
-            " breaking change ships under a new workflow or action name. `check_compat.py` enforces this in CI.",
-            "Exception: a repo with `cd.yml` pins `wac-ci.yml` and `wac-cd.yml` at one exact tag, because the ci-deploy"
-            " gateway trusts only a tagged `wac-cd.yml`. Bump that pair when the CHANGELOG lists either.",
-            "A repo that must wait out a problem may hold on an exact commit SHA. A hold is listed by wac.lab.iac's"
-            " daily fleet drift audit and counts as drift after 14 days.",
+            "Pin every wac.lab.actions workflow, action and checkout at `@main`, `wac-ci.yml` and `wac-cd.yml`"
+            " included. A merge to `main` reaches every consumer at its next run, so `main` stays backward"
+            " compatible: inputs and outputs are only added, and a breaking change ships under a new workflow or"
+            " action name. `check_compat.py` enforces this in CI. The ci-deploy gateway admits a release only from"
+            " `wac-cd.yml@refs/heads/main`.",
+            "There is no hold and no tag pin. A problem on `main` is fixed by a revert here.",
+            "A third-party action is pinned at its major tag (`actions/checkout@v4`), never a SHA or an exact"
+            " version, unless its upstream publishes no major tag. A Dockerfile base carries a tag and no digest. An"
+            " `@willfell/*` package is at its newest release within 3 days of that release. wac.lab.iac's daily fleet"
+            " drift audit fails on anything else.",
         ):
             with self.subTest(rule=rule[:40]):
                 self.assertIn(rule, consuming)
+        agents = flat(ROOT / "AGENTS.md")
+        self.assertIn("`wac-ci.yml` and `wac-cd.yml` included", agents)
+        self.assertIn("wac-cd.yml@refs/heads/main", agents)
         self.assertNotIn("One tag for the whole repo", consuming)
         self.assertNotIn("Pin an exact patch tag", consuming)
         releasing = flat(ROOT / "docs" / "guides" / "releasing.md")
         self.assertIn("Tags and CHANGELOG rows are a record. No consumer pins a tag.", releasing)
+
+    def test_consuming_has_no_tag_exception_or_hold(self):
+        def flat(path):
+            return " ".join(path.read_text().split())
+
+        pages = {
+            "consuming.md": flat(ROOT / "docs" / "guides" / "consuming.md"),
+            "releasing.md": flat(ROOT / "docs" / "guides" / "releasing.md"),
+            "AGENTS.md": flat(ROOT / "AGENTS.md").split("## Dependencies")[0],
+        }
+        for name, text in pages.items():
+            for banned in (
+                "Exception:",
+                "exact tag",
+                "deploy pair",
+                "deploy pin",
+                "may hold on",
+                "A hold is",
+                "Renovate",
+                "renovate",
+                "refs/tags/vX.Y.Z",
+            ):
+                with self.subTest(page=name, banned=banned):
+                    self.assertNotIn(banned, text)
 
 
 if __name__ == "__main__":

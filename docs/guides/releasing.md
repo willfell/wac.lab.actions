@@ -2,9 +2,7 @@
 
 A merge to `main` is live for every consumer at its next run, so a change is
 shipped when it merges. Tags and CHANGELOG rows are a record. No consumer pins a tag.
-Only the `wac-ci.yml` and `wac-cd.yml` pair of a `cd.yml` repo stays on one exact tag, and
-its bump is its own task, driven by `CHANGELOG.md` and `CONSUMERS.md` (see
-[Consuming a component](consuming.md)).
+See [Consuming a component](consuming.md).
 
 ## What a change carries
 
@@ -52,8 +50,8 @@ nothing.
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-Never move, delete or re-point a published tag: the deploy pair pins one, and a
-bad release is fixed by a new tag.
+Never move, delete or re-point a published tag. A bad change is fixed by a revert
+on `main`.
 
 ## A fleet-rules change
 

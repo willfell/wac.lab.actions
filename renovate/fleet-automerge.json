@@ -1,6 +1,0 @@
-{
-  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>willfell/wac.lab.actions//renovate/fleet"],
-  "automerge": true,
-  "platformAutomerge": false
-}

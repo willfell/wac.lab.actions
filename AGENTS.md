@@ -10,10 +10,11 @@ a token.
 
 ## The one thing to understand
 
-Consumers pin every component at `@main`, so a merge to `main` is live for every
-consumer at its next run, with no tag and no consumer PR. Only `wac-ci.yml` and
-`wac-cd.yml` of a repo with `cd.yml` stay on one exact tag, because the ci-deploy
-gateway trusts only a tagged `wac-cd.yml`. Nothing stands between a broken
+Consumers pin every component at `@main`, `wac-ci.yml` and `wac-cd.yml` included,
+so a merge to `main` is live for every consumer at its next run, with no tag and
+no consumer PR. The ci-deploy gateway admits a release only from
+`wac-cd.yml@refs/heads/main`. There is no hold and no tag pin; a problem on
+`main` is fixed by a revert here. Nothing stands between a broken
 component and a consumer's red pipeline except this repo's own CI: the canary
 jobs in `ci.yml` run each gate by local path at the PR head, `check_compat.py`
 fails a removed or newly required input, secret or output, and the `required`
@@ -96,9 +97,8 @@ inputs, outputs and the incident history behind its design.
 
 ## Invariants
 
-1. Consumers pin every component at `@main`, apart from the `wac-ci.yml` and
-   `wac-cd.yml` pair of a `cd.yml` repo, which shares one exact tag. Never a
-   floating major. `main` stays backward compatible: inputs, secrets and outputs
+1. Consumers pin every component at `@main`, `wac-ci.yml` and `wac-cd.yml`
+   included. Never a tag, a SHA or a floating major. `main` stays backward compatible: inputs, secrets and outputs
    are only added, a new input is optional, and a breaking change ships under a
    new component name. `check_compat.py` fails a change that breaks this.
    `check_actions.py` fails on `@main` or `@master` in any action or reusable
@@ -138,7 +138,7 @@ inputs, outputs and the incident history behind its design.
 6. Credentials arrive as inputs or, for scoped releases, through GitHub's
    native OIDC job environment. Nothing secret lives here. The reusable
    workflows that run this repo's scripts check it out at `job.workflow_sha`, so
-   a consumer runs the scripts from the tag it pinned; that needs no token only
+   a consumer runs the scripts from the commit it called; that needs no token only
    because the repo is public.
 7. A gate that discovers its own inputs fails when it discovers none, rather
    than passing vacuously: `lab-tofu-validate` with zero roots,
@@ -154,7 +154,7 @@ inputs, outputs and the incident history behind its design.
    plan file it wrote and guarded, never a fresh plan; guard logic stays in the
    consuming repo, passed in as `guard_command`.
 10. The gateway admits `wac-cd` only as the job workflow ref
-    `willfell/wac.lab.actions/.github/workflows/wac-cd.yml@refs/tags/vX.Y.Z`
+    `willfell/wac.lab.actions/.github/workflows/wac-cd.yml@refs/heads/main`
     called from a caller file named `.github/workflows/cd.yml`, so the gateway
     call stays a job in `wac-cd.yml` itself and this repo cannot be renamed or
     transferred without a gateway change first.
@@ -170,12 +170,11 @@ inputs, outputs and the incident history behind its design.
 
 ## Boundaries
 
-- Never move, delete or re-point a published tag. The deploy pair pins one; a
-  bad release is fixed by a new tag.
+- Never move, delete or re-point a published tag. A bad change is fixed by a
+  revert on `main`.
 - Cutting and pushing a tag is a release. Do it only when the user asks, and
   only after the change has merged.
-- Do not open PRs in consumer repos as a side effect of a change here. A
-  deploy pin bump is its own task, driven by `CHANGELOG.md` and `CONSUMERS.md`.
+- Do not open PRs in consumer repos as a side effect of a change here.
 - `CONSUMERS.md` records what consumers actually pin on their default
   branches. Change it from those repos' state, never from intent.
 - `scripts/ci-release.py` is loaded as a module by `wacd-release.py` and by

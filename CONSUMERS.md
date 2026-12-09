@@ -1,11 +1,9 @@
 # Consumers
 
 Every repo pinning this library, by component and file, as last reconciled.
-Consumers pin `@main`, apart from the `wac-ci.yml` and `wac-cd.yml` pair of a
-`cd.yml` repo; the audit in wac.lab.iac (`scripts/fleet_drift.py`) is the live
-check, and the rows below that name a tag are the record from before the move.
-Bumping the deploy pair means walking this table and opening one PR per repo
-whose pair moved; `CHANGELOG.md` says which those are.
+Consumers pin `@main`, `wac-ci.yml` and `wac-cd.yml` included; the audit in
+wac.lab.iac (`scripts/fleet_drift.py`) is the live check, and the rows below
+that name a tag are the record from before the move.
 
 **Reconciled against the default branches of every non-archived wacwini
 repository and the non-archived willfell repositories on 2026-11-17 UTC.** Every
