@@ -28,6 +28,8 @@ nav:
       - actionlint: reference/actionlint.md
       - techdocs: reference/techdocs.md
       - agents-md: reference/agents-md.md
+      - fleet-gates: reference/fleet-gates.md
+      - required: reference/required.md
       - Next.js site workflows: reference/nextjs-site.md
       - The wacd profile: reference/wacd-profile.md
       - wac-ci: reference/wac-ci.md

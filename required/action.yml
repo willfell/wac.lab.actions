@@ -1,0 +1,14 @@
+name: required
+description: Fail unless every needed job succeeded or was skipped, for the job a branch rule requires
+inputs:
+  results:
+    description: The needs context as JSON, passed as ${{ toJSON(needs) }}
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Every needed job passed or was skipped
+      shell: bash
+      env:
+        RESULTS: ${{ inputs.results }}
+      run: python3 -I "${{ github.action_path }}/../scripts/required.py"

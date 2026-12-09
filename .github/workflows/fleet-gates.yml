@@ -1,0 +1,64 @@
+name: fleet-gates
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: Runner label; empty uses the caller's CI_RUNNER_SMALL variable
+        type: string
+        default: ''
+      runner_policy:
+        description: Runner policy mode passed to actionlint, legacy or fleet
+        type: string
+        default: fleet
+      transitional_labels:
+        description: Repository pool labels admitted before organization transfer, passed to actionlint
+        type: string
+        default: ''
+      allowed_host_labels:
+        description: Explicit host runner labels, separated by spaces or commas, passed to actionlint
+        type: string
+        default: ''
+      actionlint:
+        description: Run the actionlint gate
+        type: boolean
+        default: true
+      techdocs:
+        description: Run the techdocs gate
+        type: boolean
+        default: true
+      agents_md:
+        description: Run the agents-md gate
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    if: ${{ inputs.actionlint }}
+    uses: ./.github/workflows/actionlint.yml
+    permissions:
+      contents: read
+    with:
+      runner: ${{ inputs.runner }}
+      runner_policy: ${{ inputs.runner_policy }}
+      transitional_labels: ${{ inputs.transitional_labels }}
+      allowed_host_labels: ${{ inputs.allowed_host_labels }}
+
+  techdocs:
+    if: ${{ inputs.techdocs }}
+    uses: ./.github/workflows/techdocs.yml
+    permissions:
+      contents: read
+    with:
+      runner: ${{ inputs.runner }}
+
+  agents-md:
+    if: ${{ inputs.agents_md }}
+    uses: ./.github/workflows/agents-md.yml
+    permissions:
+      contents: read
+    with:
+      runner: ${{ inputs.runner }}

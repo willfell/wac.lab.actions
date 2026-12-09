@@ -23,6 +23,7 @@ Reading the table:
   | `scripts/agents-md.py`, `agents-md/` | `agents-md` |
   | `scripts/runner-policy.py` | `actionlint` |
   | `scripts/lab-route.py` | `lab-route` |
+  | `scripts/required.py` | `required` |
   | `scripts/wacd-profile.py`, `scripts/wacd-docs.py`, `scripts/wacd-chart.py`, `scripts/wacd-contract.py`, `scripts/wacd-release.py`, `scripts/wacd-shadow.py` | `wac-ci`, `wac-cd` |
   | `scripts/wacd-parity.py`, `scripts/wacd-npm-probe.py` | `wac-ci` |
   | `scripts/wacd-version.py`, `scripts/wacd-tag.py`, `scripts/wacd-retag.py`, `scripts/fixtures/values-probe/`, `scripts/install-helm.sh` | `wac-cd` |

@@ -26,6 +26,8 @@ The full documentation is under [`docs/`](docs/index.md) and published on
 | `actionlint` | reusable workflow | [docs/reference/actionlint.md](docs/reference/actionlint.md) |
 | `techdocs` | reusable workflow | [docs/reference/techdocs.md](docs/reference/techdocs.md) |
 | `agents-md` | reusable workflow | [docs/reference/agents-md.md](docs/reference/agents-md.md) |
+| `fleet-gates` | reusable workflow | [docs/reference/fleet-gates.md](docs/reference/fleet-gates.md) |
+| `required` | composite | [docs/reference/required.md](docs/reference/required.md) |
 | `nextjs-site-check` | reusable workflow | [docs/reference/nextjs-site.md](docs/reference/nextjs-site.md) |
 | `nextjs-site-deploy` | reusable workflow | [docs/reference/nextjs-site.md](docs/reference/nextjs-site.md) |
 | `wac-ci` | reusable workflow | [docs/reference/wac-ci.md](docs/reference/wac-ci.md), profile in [docs/reference/wacd-profile.md](docs/reference/wacd-profile.md) |
