@@ -1,7 +1,7 @@
 # wac.lab.actions
 
-The fleet's shared CI library, catalog Component `lab-actions`: seven composite
-GitHub Actions and seven reusable workflows that the other repos' workflows call
+The fleet's shared CI library, catalog Component `lab-actions`: eight composite
+GitHub Actions and eight reusable workflows that the other repos' workflows call
 at exact tags. It has no runtime. It builds no image, deploys nothing, and runs
 no service; every effect it has happens inside someone else's CI. It is public
 on purpose: callers supply credentials as inputs or through GitHub's native job
@@ -38,6 +38,7 @@ bash scripts/tests/install-awscli.test.sh  # install-awscli.sh, nextjs-site-depl
 uv run --with pyyaml python scripts/tests/ci-release.test.py  # lab-release's client and the names wac-cd and wac.lab load from it
 python3 scripts/tests/runner-policy.test.py  # actionlint's fleet runner policy
 python3 scripts/tests/lab-route.test.py  # lab-route, against a stub Prometheus
+python3 scripts/tests/required.test.py  # required's pass and fail cases
 python3 scripts/tests/wacd-profile.test.py  # the wacd.json validator
 python3 scripts/tests/wacd-docs.test.py  # wac-ci's documentation-only scope decision, against a stand-in compare API
 python3 scripts/tests/wacd-npm-probe.test.py  # wac-ci's private npm package probe, against a stub npm
@@ -78,6 +79,8 @@ inputs, outputs and the incident history behind its design.
 | `actionlint` | `.github/workflows/actionlint.yml`, `scripts/runner-policy.py` | `docs/reference/actionlint.md` |
 | `techdocs` | `.github/workflows/techdocs.yml`, `scripts/check-docs-nav.sh` | `docs/reference/techdocs.md` |
 | `agents-md` | `.github/workflows/agents-md.yml`, `scripts/agents-md.py`, `agents-md/fleet-rules.md` | `docs/reference/agents-md.md` |
+| `fleet-gates` | `.github/workflows/fleet-gates.yml` | `docs/reference/fleet-gates.md` |
+| `required` | `required/`, `scripts/required.py` | `docs/reference/required.md` |
 | `nextjs-site-check`, `nextjs-site-deploy` | `.github/workflows/nextjs-site-*.yml`, `scripts/install-awscli.sh`, `scripts/check-site-export.sh` | `docs/reference/nextjs-site.md` |
 | `wac-ci`, `wac-cd` | `.github/workflows/wac-c[id].yml`, `scripts/wacd-*.py` | `docs/reference/wacd-profile.md`, then `wac-ci.md` or `wac-cd.md` |
 | A reusable workflow's checkout of this repo | the shared-checkout steps | `docs/architecture/shared-checkout.md` |

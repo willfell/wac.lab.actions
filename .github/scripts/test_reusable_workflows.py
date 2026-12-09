@@ -3532,6 +3532,61 @@ class ReusableWorkflowTests(unittest.TestCase):
                 self.assertEqual(log.read_text().splitlines(), [line.replace("{tmp}", tmp) for line in expected])
                 self.assertEqual(out.read_text(), "chart_dir=/c\n")
 
+    def fleet_gates(self):
+        import yaml
+
+        path = Path(__file__).resolve().parents[1] / "workflows" / "fleet-gates.yml"
+        return yaml.safe_load(path.read_text())
+
+    FLEET_GATES = {
+        "lint": ("./.github/workflows/actionlint.yml", "actionlint"),
+        "techdocs": ("./.github/workflows/techdocs.yml", "techdocs"),
+        "agents-md": ("./.github/workflows/agents-md.yml", "agents_md"),
+    }
+
+    def test_fleet_gates_calls_the_three_gates(self):
+        doc = self.fleet_gates()
+        call = doc[True]["workflow_call"]
+        self.assertEqual({name: job["uses"] for name, job in doc["jobs"].items()},
+                         {name: uses for name, (uses, _) in self.FLEET_GATES.items()})
+        for name, spec in call.get("inputs", {}).items():
+            with self.subTest(input=name):
+                self.assertFalse(spec.get("required"), "a caller passing no inputs must still run every gate")
+        self.assertEqual(call.get("secrets") or {}, {})
+        self.assertEqual(doc["permissions"], {"contents": "read"})
+        for name, job in doc["jobs"].items():
+            with self.subTest(job=name):
+                self.assertEqual(job["permissions"], {"contents": "read"})
+
+    def test_fleet_gates_passes_runner_inputs(self):
+        doc = self.fleet_gates()
+        inputs = doc[True]["workflow_call"]["inputs"]
+        self.assertEqual(inputs["runner"]["default"], "")
+        self.assertEqual(inputs["runner_policy"]["default"], "fleet")
+        for name in doc["jobs"]:
+            with self.subTest(job=name):
+                self.assertEqual(doc["jobs"][name]["with"]["runner"], "${{ inputs.runner }}")
+        self.assertEqual(doc["jobs"]["lint"]["with"]["runner_policy"], "${{ inputs.runner_policy }}")
+        for extra in ("transitional_labels", "allowed_host_labels"):
+            with self.subTest(input=extra):
+                self.assertEqual(doc["jobs"]["lint"]["with"][extra], "${{ inputs.%s }}" % extra)
+                self.assertEqual(inputs[extra]["default"], "")
+        for name in ("techdocs", "agents-md"):
+            with self.subTest(job=name):
+                self.assertEqual(set(doc["jobs"][name]["with"]), {"runner"})
+        self.assertEqual(runner_problems(doc["jobs"], "fleet-gates.yml"), [])
+
+    def test_fleet_gates_gate_switches(self):
+        doc = self.fleet_gates()
+        inputs = doc[True]["workflow_call"]["inputs"]
+        for name, (_, switch) in self.FLEET_GATES.items():
+            with self.subTest(job=name):
+                self.assertEqual(inputs[switch]["type"], "boolean")
+                self.assertIs(inputs[switch]["default"], True)
+                self.assertEqual(doc["jobs"][name]["if"], "${{ inputs.%s }}" % switch)
+        switches = [switch for _, switch in self.FLEET_GATES.values()]
+        self.assertEqual(len(set(switches)), 3, "each gate has its own switch")
+
     def test_repository_workflows_pass(self):
         self.assertEqual(module.main(), 0)
 

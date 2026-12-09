@@ -40,6 +40,7 @@ jobs:
           python scripts/tests/ci-release.test.py
           python scripts/tests/runner-policy.test.py
           python scripts/tests/lab-route.test.py
+          python scripts/tests/required.test.py
           python .github/scripts/test_reusable_workflows.py
           python .github/scripts/test_docs.py
 
@@ -95,6 +96,15 @@ jobs:
   agents-md:
     uses: ./.github/workflows/agents-md.yml
     with:
+      runner: ubuntu-24.04-arm
+    permissions:
+      contents: read
+
+  canary-fleet-gates:
+    uses: ./.github/workflows/fleet-gates.yml
+    with:
+      runner_policy: fleet
+      allowed_host_labels: ubuntu-latest
       runner: ubuntu-24.04-arm
     permissions:
       contents: read
