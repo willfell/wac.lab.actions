@@ -3,7 +3,7 @@
 Composite GitHub Actions and reusable workflows shared across the fleet. This
 repo has no runtime: it ships nothing to the cluster, builds no image, and runs
 no service. It is a library of CI building blocks, and its only consumers are
-the other repos' workflows, which pin it at exact tags.
+the other repos' workflows, which pin it at `main`, except the deploy pair, which pins one exact tag.
 
 It is public on purpose: every credential arrives as an input or through
 GitHub's native OIDC job environment, so there is nothing secret here, and the

@@ -14,7 +14,7 @@ jobs:
       runners: ${{ steps.route.outputs.runners }}
     steps:
       - id: route
-        uses: willfell/wac.lab.actions/lab-route@vX.Y.Z
+        uses: willfell/wac.lab.actions/lab-route@main
         with:
           lab: ${{ vars.CI_RUNNER_STANDARD }}
           overflow: ${{ vars.CI_RUNNER_LARGE }}

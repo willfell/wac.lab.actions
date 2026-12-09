@@ -8,7 +8,7 @@ disagree: a stale context file is worse than none, because an agent trusts it.
 ```yaml
 jobs:
   agents-md:
-    uses: willfell/wac.lab.actions/.github/workflows/agents-md.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/agents-md.yml@main
     with:
       runner: ${{ vars.CI_RUNNER_SMALL }}
     permissions:

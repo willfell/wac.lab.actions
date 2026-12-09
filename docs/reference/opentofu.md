@@ -19,7 +19,7 @@ whatever it found, so a drift or a racing change lands without anything having
 vetted it.
 
 ```yaml
-- uses: willfell/wac.lab.actions/lab-tofu-plan@vX.Y.Z
+- uses: willfell/wac.lab.actions/lab-tofu-plan@main
   with:
     working_directory: iam
     role_arn: arn:aws:iam::634560051830:role/terraform-global-plan
@@ -131,7 +131,7 @@ root under a directory, without assuming any cloud role or reading any state.
 It installs OpenTofu itself, so a caller needs no setup step.
 
 ```yaml
-- uses: willfell/wac.lab.actions/lab-tofu-validate@vX.Y.Z
+- uses: willfell/wac.lab.actions/lab-tofu-validate@main
   with:
     working_directory: infra
 ```

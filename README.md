@@ -1,7 +1,7 @@
 # wac.lab.actions
 
 Composite GitHub Actions and reusable workflows shared across the fleet's
-repositories, consumed at exact patch tags. It has no runtime: every effect it
+repositories, consumed at `main`. It has no runtime: every effect it
 has happens inside a caller's CI.
 
 Public on purpose: every credential arrives as an input or through GitHub's
@@ -35,16 +35,16 @@ The full documentation is under [`docs/`](docs/index.md) and published on
 
 ## Pinning
 
-Consume at an **exact patch-level tag**, never at `main` and never at a floating
-major:
+Pin every workflow, action and checkout at `main`:
 
 ```yaml
-- uses: willfell/wac.lab.actions/lab-tools@vX.Y.Z
+- uses: willfell/wac.lab.actions/lab-tools@main
 ```
 
-All actions share one tag. A release touching only `lab-route` still moves
-`lab-tools`'s pin to the same ref, pointing at byte-identical code. Reusable
-workflows ride the same repo-wide exact tags.
+A merge to `main` reaches every consumer at its next run, so `main` stays
+backward compatible: inputs and outputs are only added. The one exception is
+`wac-ci.yml` and `wac-cd.yml` in a repo with `cd.yml`, which pin one exact tag
+(`@vX.Y.Z`) because the ci-deploy gateway trusts only a tagged `wac-cd.yml`.
 
 [CHANGELOG.md](CHANGELOG.md) records which components each tag changed, and
 [CONSUMERS.md](CONSUMERS.md) records every repo, file and pin. Why the rule

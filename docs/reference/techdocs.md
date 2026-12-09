@@ -7,7 +7,7 @@ same shape on docs.wacwini.com.
 ```yaml
 jobs:
   techdocs:
-    uses: willfell/wac.lab.actions/.github/workflows/techdocs.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/techdocs.yml@main
     with:
       runner: ${{ vars.CI_RUNNER_SMALL }}
 ```

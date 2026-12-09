@@ -7,7 +7,7 @@ tool's release-asset arch naming, so the same call works unmodified on
 GitHub-hosted amd64 runners and the Lab's arm64 runners.
 
 ```yaml
-- uses: willfell/wac.lab.actions/lab-tools@vX.Y.Z
+- uses: willfell/wac.lab.actions/lab-tools@main
   with:
     tools: kubectl,kustomize,crane,kubeconform
 ```
