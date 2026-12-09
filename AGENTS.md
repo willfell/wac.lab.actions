@@ -2,7 +2,7 @@
 
 The fleet's shared CI library, catalog Component `lab-actions`: eight composite
 GitHub Actions and eight reusable workflows that the other repos' workflows call
-at exact tags. It has no runtime. It builds no image, deploys nothing, and runs
+at `@main`. It has no runtime. It builds no image, deploys nothing, and runs
 no service; every effect it has happens inside someone else's CI. It is public
 on purpose: callers supply credentials as inputs or through GitHub's native job
 authentication environment, and the reusable workflows can check it out without
@@ -10,17 +10,17 @@ a token.
 
 ## The one thing to understand
 
-Consumers pin an exact tag, and every component shares one repo-wide tag. A
-merge to `main` changes nobody's CI. A tag does, the moment a consumer bumps to
-it, and the bump moves every component that consumer pins at once, even those
-whose code is byte-identical between the two tags. So a change here is only
-shipped when three things have happened: it merged, a human cut the tag, and
-each affected consumer took a bump PR.
+Consumers pin every component at `@main`, so a merge to `main` is live for every
+consumer at its next run, with no tag and no consumer PR. Only `wac-ci.yml` and
+`wac-cd.yml` of a repo with `cd.yml` stay on one exact tag, because the ci-deploy
+gateway trusts only a tagged `wac-cd.yml`. Nothing stands between a broken
+component and a consumer's red pipeline except this repo's own CI: the canary
+jobs in `ci.yml` run each gate by local path at the PR head, `check_compat.py`
+fails a removed or newly required input, secret or output, and the `required`
+job is what the branch rule requires.
 
-`CHANGELOG.md` names the **components** (not paths) each tag changed, and its
-row goes in the PR that makes the change. `CONSUMERS.md` lists every repo, file
-and pin, so the bump walk knows where to go. Nothing stands between a broken
-component and a consumer's red pipeline except this repo's own CI.
+Tags and `CHANGELOG.md` rows are a record, and `CONSUMERS.md` lists the repos
+and pins as last reconciled.
 
 ## Commands
 
@@ -96,15 +96,17 @@ inputs, outputs and the incident history behind its design.
 
 ## Invariants
 
-1. Consumers pin exact patch tags. Never `@main`, `@master` or a floating major,
-   in a consumer or in an example here: `@main` lets an unrelated push change how
-   another repo deploys, and `v1` already went stale once.
+1. Consumers pin every component at `@main`, apart from the `wac-ci.yml` and
+   `wac-cd.yml` pair of a `cd.yml` repo, which shares one exact tag. Never a
+   floating major. `main` stays backward compatible: inputs, secrets and outputs
+   are only added, a new input is optional, and a breaking change ships under a
+   new component name. `check_compat.py` fails a change that breaks this.
    `check_actions.py` fails on `@main` or `@master` in any action or reusable
-   workflow.
-2. One tag for the whole repo, versioned by `docs/guides/releasing.md`: patch is
-   a fix that changes no input, output or caller obligation; minor is a new or
-   removed component or input, or a behaviour change a caller could notice (a
-   new required input is a minor too); major is reserved.
+   workflow, which call each other by local path.
+2. Tags are a record that nothing consumes, versioned by
+   `docs/guides/releasing.md`: patch is a fix that changes no input, output or
+   caller obligation; minor is a new or removed component or input, or a
+   behaviour change a caller could notice; major is reserved.
 3. The `CHANGELOG.md` row lands in the PR that makes the change and names
    components. README-only, docs-only and CI-only changes are not releases and
    get no row.
@@ -168,12 +170,12 @@ inputs, outputs and the incident history behind its design.
 
 ## Boundaries
 
-- Never move, delete or re-point a published tag. Consumers pin them; a bad
-  release is fixed by a new tag.
+- Never move, delete or re-point a published tag. The deploy pair pins one; a
+  bad release is fixed by a new tag.
 - Cutting and pushing a tag is a release. Do it only when the user asks, and
   only after the change has merged.
-- Do not open bump PRs in consumer repos as a side effect of a change here.
-  The bump walk is its own task, driven by `CHANGELOG.md` and `CONSUMERS.md`.
+- Do not open PRs in consumer repos as a side effect of a change here. A
+  deploy pin bump is its own task, driven by `CHANGELOG.md` and `CONSUMERS.md`.
 - `CONSUMERS.md` records what consumers actually pin on their default
   branches. Change it from those repos' state, never from intent.
 - `scripts/ci-release.py` is loaded as a module by `wacd-release.py` and by

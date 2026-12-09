@@ -3587,6 +3587,132 @@ class ReusableWorkflowTests(unittest.TestCase):
         switches = [switch for _, switch in self.FLEET_GATES.values()]
         self.assertEqual(len(set(switches)), 3, "each gate has its own switch")
 
+    CANARY_EXCLUDED = {
+        "wac-ci": "builds and tests a consumer's application; check_compat.py and the structural tests guard it",
+        "wac-cd": "releases through the ci-deploy gateway; check_compat.py and the structural tests guard it",
+        "nextjs-site-check": "builds a consumer's site; check_compat.py and the structural tests guard it",
+        "nextjs-site-deploy": "deploys a consumer's site to Cloudflare",
+        "lab-release": "calls the ci-deploy gateway with a GitHub OIDC token",
+        "lab-tofu-plan": "plans a consumer's OpenTofu root with its cloud credentials",
+        "lab-tofu-apply": "applies a consumer's OpenTofu root with its cloud credentials",
+        "lab-tofu-validate": "validates a consumer's OpenTofu root, which this repository does not have",
+        "lab-route": "reads live Prometheus on the cluster",
+    }
+
+    @staticmethod
+    def components():
+        import yaml
+
+        root = Path(__file__).resolve().parents[2]
+        found = {path.parent.name for path in root.glob("*/action.yml")}
+        for path in (root / ".github" / "workflows").glob("*.yml"):
+            doc = yaml.safe_load(path.read_text())
+            on = doc.get(True, doc.get("on"))
+            if isinstance(on, dict) and "workflow_call" in on:
+                found.add(path.stem)
+        return found
+
+    @staticmethod
+    def ci():
+        import yaml
+
+        path = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
+        return yaml.safe_load(path.read_text())
+
+    @staticmethod
+    def canary_called(ci):
+        called = set()
+        for job in ci["jobs"].values():
+            uses = job.get("uses", "")
+            match = re.fullmatch(r"\./\.github/workflows/([A-Za-z0-9_.-]+)\.ya?ml", uses)
+            if match:
+                called.add(match.group(1))
+            for step in job.get("steps", []):
+                match = re.fullmatch(r"\./([A-Za-z0-9_.-]+)", step.get("uses", ""))
+                if match:
+                    called.add(match.group(1))
+        return called
+
+    @staticmethod
+    def canary_problems(components, called, excluded):
+        problems = []
+        for name in sorted(components - called - set(excluded)):
+            problems.append(f"{name} is neither called by a canary job nor in CANARY_EXCLUDED")
+        for name, reason in sorted(excluded.items()):
+            if name not in components:
+                problems.append(f"CANARY_EXCLUDED names {name}, which is not a component")
+            elif name in called:
+                problems.append(f"CANARY_EXCLUDED names {name}, which a canary job calls")
+            elif not reason.strip():
+                problems.append(f"CANARY_EXCLUDED gives {name} no reason")
+        return problems
+
+    def test_canary_covers_every_component(self):
+        ci = self.ci()
+        called = self.canary_called(ci)
+        for name in ("actionlint", "techdocs", "agents-md", "fleet-gates", "required"):
+            with self.subTest(canary=name):
+                self.assertIn(name, called)
+        self.assertEqual(self.canary_problems(self.components(), called, self.CANARY_EXCLUDED), [])
+        for name, job in ci["jobs"].items():
+            if "uses" in job:
+                with self.subTest(job=name):
+                    self.assertTrue(job["uses"].startswith("./"), "a canary calls the PR head by local path")
+
+    def test_required_job_needs_every_job(self):
+        ci = self.ci()
+        jobs = ci["jobs"]
+        self.assertIn("required", jobs)
+        job = jobs["required"]
+        self.assertEqual(sorted(job["needs"]), sorted(name for name in jobs if name != "required"))
+        self.assertIn("always()", job["if"])
+        action = [step for step in job["steps"] if step.get("uses") == "./required"]
+        self.assertEqual(len(action), 1)
+        self.assertEqual(action[0]["with"], {"results": "${{ toJSON(needs) }}"})
+        self.assertEqual(job["steps"][0]["uses"].split("@")[0], "actions/checkout")
+        self.assertEqual(job["permissions"], {"contents": "read"})
+
+    def test_no_action_metadata_holds_an_expression(self):
+        import yaml
+
+        root = Path(__file__).resolve().parents[2]
+        for path in sorted(root.glob("*/action.yml")):
+            doc = yaml.safe_load(path.read_text())
+            for kind in ("inputs", "outputs"):
+                for name, spec in (doc.get(kind) or {}).items():
+                    with self.subTest(action=path.parent.name, **{kind: name}):
+                        self.assertNotIn("${{", str(spec.get("description", "")), "the runner evaluates it and fails the action load")
+            self.assertNotIn("${{", str(doc.get("description", "")))
+
+    def test_canary_coverage_flags_an_unlisted_component(self):
+        components = self.components() | {"brand-new-gate"}
+        problems = self.canary_problems(components, self.canary_called(self.ci()), self.CANARY_EXCLUDED)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("brand-new-gate", problems[0])
+
+    def test_canary_exclusions_need_a_reason_and_a_component(self):
+        components = {"a", "b"}
+        self.assertEqual(self.canary_problems(components, {"a"}, {"b": "reads a live service"}), [])
+        self.assertIn("b", " ".join(self.canary_problems(components, {"a"}, {"b": " "})))
+        self.assertIn("gone", " ".join(self.canary_problems(components, {"a", "b"}, {"gone": "x"})))
+        self.assertIn("a", " ".join(self.canary_problems(components, {"a", "b"}, {"a": "x"})))
+
+    def test_ci_runs_check_compat(self):
+        ci = self.ci()
+        steps = [
+            (name, step)
+            for name, job in ci["jobs"].items()
+            for step in job.get("steps", [])
+            if "check_compat.py" in step.get("run", "")
+        ]
+        self.assertEqual(len(steps), 1)
+        name, step = steps[0]
+        self.assertIn("--base origin/main", step["run"])
+        checkout = ci["jobs"][name]["steps"][0]
+        self.assertEqual(checkout["uses"].split("@")[0], "actions/checkout")
+        self.assertEqual(checkout["with"]["fetch-depth"], 0)
+        self.assertIn(name, ci["jobs"]["required"]["needs"])
+
     def test_repository_workflows_pass(self):
         self.assertEqual(module.main(), 0)
 

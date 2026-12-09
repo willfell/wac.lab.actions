@@ -1,40 +1,20 @@
 # Consuming a component
 
-## Pin an exact patch tag
+## Pin at main
 
-Consume every component at an **exact patch-level tag**, never at `main` and
-never at a floating major:
+Pin every wac.lab.actions workflow, action and checkout at `@main`. A merge to `main` reaches every consumer at its next run, so `main` stays backward compatible: inputs and outputs are only added, and a breaking change ships under a new workflow or action name. `check_compat.py` enforces this in CI.
 
 ```yaml
-- uses: willfell/wac.lab.actions/lab-tools@vX.Y.Z
+- uses: willfell/wac.lab.actions/lab-tools@main
 ```
 
-`vX.Y.Z` here and in every example on these pages stands for the tag you pin:
-the newest row of [CHANGELOG.md](https://github.com/willfell/wac.lab.actions/blob/main/CHANGELOG.md)
-unless you have a reason to stay behind.
+Exception: a repo with `cd.yml` pins `wac-ci.yml` and `wac-cd.yml` at one exact tag, because the ci-deploy gateway trusts only a tagged `wac-cd.yml`. Bump that pair when the CHANGELOG lists either.
 
-`@main` lets an unrelated push here change how a consuming repo builds and
-deploys. A floating `@v1` is the same hole with a slower fuse: it moves without
-review, and this repo's `v1` already went stale once, carrying a bootstrap that
-shelled out to `gh`, which the self-hosted runner image does not have.
-Repointing a major tag depends on a human remembering to.
+A repo that must wait out a problem may hold on an exact commit SHA. A hold is listed by wac.lab.iac's daily fleet drift audit and counts as drift after 14 days.
 
-The cost of exact pins is that bumping a consumer is a deliberate edit. That is
-the point: an unreviewed change to a component cannot reach anyone's CI, and
-cannot silently fail to reach it either.
+Nothing else is pinned to a tag or a floating major. Tags and CHANGELOG rows are a record; see [releasing](releasing.md).
 
-Tags are cut by hand after a change merges. Until the tag exists, a consumer
-pinned to it fails at job start-up with "unable to resolve action", before
-running a single step.
-
-## One tag for the whole repo
-
-All actions share one tag. A release touching only `lab-route` still moves
-`lab-tools`'s pin to the same ref, pointing at byte-identical code. Reusable
-workflows ride the same repo-wide exact tags. Keep every component a repo pins
-on the same tag.
-
-## Bumping: the two tables
+## Bumping the deploy pair: the two tables
 
 - [CHANGELOG.md](https://github.com/willfell/wac.lab.actions/blob/main/CHANGELOG.md)
   names the **components** each tag changed. A consumer pinning only components
@@ -65,7 +45,7 @@ landing on a hosted runner.
 ```yaml
 jobs:
   lint:
-    uses: willfell/wac.lab.actions/.github/workflows/actionlint.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/actionlint.yml@main
     with:
       runner: ${{ vars.CI_RUNNER_STANDARD }}
 ```

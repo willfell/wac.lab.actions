@@ -188,6 +188,27 @@ class DocsTests(unittest.TestCase):
             with self.subTest(agents=name):
                 self.assertIn(f"`{name}`", agents, f"AGENTS.md does not route {name}")
 
+    def test_consuming_states_the_main_rule(self):
+        def flat(path):
+            return " ".join(path.read_text().split())
+
+        consuming = flat(ROOT / "docs" / "guides" / "consuming.md")
+        for rule in (
+            "Pin every wac.lab.actions workflow, action and checkout at `@main`. A merge to `main` reaches every"
+            " consumer at its next run, so `main` stays backward compatible: inputs and outputs are only added, and a"
+            " breaking change ships under a new workflow or action name. `check_compat.py` enforces this in CI.",
+            "Exception: a repo with `cd.yml` pins `wac-ci.yml` and `wac-cd.yml` at one exact tag, because the ci-deploy"
+            " gateway trusts only a tagged `wac-cd.yml`. Bump that pair when the CHANGELOG lists either.",
+            "A repo that must wait out a problem may hold on an exact commit SHA. A hold is listed by wac.lab.iac's"
+            " daily fleet drift audit and counts as drift after 14 days.",
+        ):
+            with self.subTest(rule=rule[:40]):
+                self.assertIn(rule, consuming)
+        self.assertNotIn("One tag for the whole repo", consuming)
+        self.assertNotIn("Pin an exact patch tag", consuming)
+        releasing = flat(ROOT / "docs" / "guides" / "releasing.md")
+        self.assertIn("Tags and CHANGELOG rows are a record. No consumer pins a tag.", releasing)
+
 
 if __name__ == "__main__":
     unittest.main()

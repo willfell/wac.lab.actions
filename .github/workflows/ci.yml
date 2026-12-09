@@ -41,6 +41,7 @@ jobs:
           python scripts/tests/runner-policy.test.py
           python scripts/tests/lab-route.test.py
           python scripts/tests/required.test.py
+          python scripts/tests/compat.test.py
           python .github/scripts/test_reusable_workflows.py
           python .github/scripts/test_docs.py
 
@@ -109,6 +110,24 @@ jobs:
     permissions:
       contents: read
 
+  compat:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Inputs, secrets and outputs are only added
+        run: python3 .github/scripts/check_compat.py --base origin/main
+
   smoke:
     strategy:
       matrix:
@@ -136,3 +155,17 @@ jobs:
           flags: -strict -summary -schema-location default -schema-location https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json
       - name: Schema transport recovery retains strict validation
         run: bash scripts/tests/validate-kustomize.test.sh
+
+  required:
+    if: ${{ always() }}
+    needs: [validate, lint, techdocs, agents-md, canary-fleet-gates, compat, smoke]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./required
+        with:
+          results: ${{ toJSON(needs) }}
