@@ -40,6 +40,9 @@ Reading the table:
   consumer's gate at its bump until that repo re-renders its AGENTS.md tail.
   That is intended, and the row says so.
 - README-only and CI-only changes are not releases and are not listed.
+- `renovate/fleet.json` and `renovate/fleet-automerge.json` are shared Renovate
+  presets that consumers extend at `main`. They change no component and a change
+  to either is not a release.
 
 | Tag | Date | Components changed | What |
 |---|---|---|---|
