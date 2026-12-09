@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   wacd-ci:
-    uses: willfell/wac.lab.actions/.github/workflows/wac-ci.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/wac-ci.yml@main
     permissions:
       contents: read
       packages: read

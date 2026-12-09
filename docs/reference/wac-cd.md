@@ -27,7 +27,7 @@ permissions:
   contents: read
 jobs:
   cd:
-    uses: willfell/wac.lab.actions/.github/workflows/wac-cd.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/wac-cd.yml@main
     permissions:
       contents: write
       id-token: write
