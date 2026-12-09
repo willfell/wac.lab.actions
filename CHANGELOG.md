@@ -5,6 +5,10 @@ file exists to answer: all components share one repo-wide tag, so most releases
 move a consumer's pin to byte-identical code, and without this table there is no
 way to tell a real bump from a no-op one except by diffing tags by hand.
 
+Consumers pin every component at `main`, so a merge is live without a tag and the
+rows below are a record. Only a `cd.yml` repo's `wac-ci` and `wac-cd` pair stays on
+one exact tag; bump that pair when a row names either.
+
 Reading the table:
 
 - **Components** names the actions and reusable workflows whose behaviour

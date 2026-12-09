@@ -1,9 +1,10 @@
 # Changing and releasing a component
 
-A merge to `main` changes nobody's CI. A change is shipped only when it has
-merged, a human has cut the tag, and each affected consumer has taken a bump PR.
-This page is the first two; the bump walk is its own task, driven by
-`CHANGELOG.md` and `CONSUMERS.md` (see [Consuming a component](consuming.md)).
+A merge to `main` is live for every consumer at its next run, so a change is
+shipped when it merges. Tags and CHANGELOG rows are a record. No consumer pins a tag.
+Only the `wac-ci.yml` and `wac-cd.yml` pair of a `cd.yml` repo stays on one exact tag, and
+its bump is its own task, driven by `CHANGELOG.md` and `CONSUMERS.md` (see
+[Consuming a component](consuming.md)).
 
 ## What a change carries
 
@@ -34,10 +35,10 @@ component:
 
 - **patch**: a fix inside a component that does not change its inputs, outputs,
   or what a caller must pass.
-- **minor**: a new component, a new optional input, a removed component or
-  input, or a behaviour change a caller could notice. A new *required* input is a
-  minor here too: consumers pin exact tags, so nobody is broken until they
-  choose to bump, and the changelog row is what warns them.
+- **minor**: a new component, a new optional input, or a behaviour change a
+  caller could notice. A removed component or input, or a new *required* input,
+  is refused by `check_compat.py` because consumers run `main`; it ships under a
+  new component name.
 - **major**: reserved. Nothing has needed one; `v1` is deliberately not
   maintained as a floating pointer, so a major bump would buy only the label.
 
@@ -51,14 +52,13 @@ nothing.
 git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-Never move, delete or re-point a published tag: consumers pin them, and a bad
-release is fixed by a new tag.
+Never move, delete or re-point a published tag: the deploy pair pins one, and a
+bad release is fixed by a new tag.
 
 ## A fleet-rules change
 
 `agents-md/fleet-rules.md` is rendered verbatim into every fleet repo's
-AGENTS.md tail. A tag that changes it fails every `agents-md` consumer's gate
-at its bump until that consumer re-renders, which is intended: the new rules
-ride the bump PR and cannot go stale silently. The tag's CHANGELOG row must say
-so. Re-render this repo's own AGENTS.md in the same PR with
+AGENTS.md tail. A merge that changes it fails every `agents-md` consumer's gate
+on its next PR until that consumer re-renders, which is intended: a stale tail
+cannot go unnoticed. The CHANGELOG row must say so. Re-render this repo's own AGENTS.md in the same PR with
 `uv run scripts/agents-md.py render`.
