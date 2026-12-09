@@ -3672,6 +3672,18 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertEqual(job["steps"][0]["uses"].split("@")[0], "actions/checkout")
         self.assertEqual(job["permissions"], {"contents": "read"})
 
+    def test_no_action_metadata_holds_an_expression(self):
+        import yaml
+
+        root = Path(__file__).resolve().parents[2]
+        for path in sorted(root.glob("*/action.yml")):
+            doc = yaml.safe_load(path.read_text())
+            for kind in ("inputs", "outputs"):
+                for name, spec in (doc.get(kind) or {}).items():
+                    with self.subTest(action=path.parent.name, **{kind: name}):
+                        self.assertNotIn("${{", str(spec.get("description", "")), "the runner evaluates it and fails the action load")
+            self.assertNotIn("${{", str(doc.get("description", "")))
+
     def test_canary_coverage_flags_an_unlisted_component(self):
         components = self.components() | {"brand-new-gate"}
         problems = self.canary_problems(components, self.canary_called(self.ci()), self.CANARY_EXCLUDED)

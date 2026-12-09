@@ -21,7 +21,7 @@ jobs:
 
 | Input | Meaning | Default |
 | --- | --- | --- |
-| `results` | The `needs` context as JSON, passed as `${{ toJSON(needs) }}` | required |
+| `results` | The `needs` context as JSON, from the `toJSON` function | required |
 
 The action has no outputs.
 
