@@ -57,6 +57,7 @@ class RenovatePreset(unittest.TestCase):
         config = flatten(load(FLEET))
         self.assertEqual(config['schedule'], ['* * 1 * *'])
         self.assertEqual(config['timezone'], 'UTC')
+        self.assertIs(config['separateMajorMinor'], False)
         groups = {effective(config, n).get('groupName') for n in ('actions/checkout', 'node', 'lodash')}
         self.assertEqual(len(groups), 1)
         self.assertTrue(groups.pop())

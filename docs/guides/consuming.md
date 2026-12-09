@@ -16,7 +16,7 @@ Nothing else is pinned to a tag or a floating major. Tags and CHANGELOG rows are
 
 ## Keeping third-party pins current: the Renovate presets
 
-Renovate, the Mend GitHub App on `wacwini`, keeps third-party actions, toolchain versions, Docker bases and npm dependencies current. A repo's `renovate.json` extends one of two presets kept here, so a policy change is one edit in this repo:
+Renovate, once the Mend GitHub App is installed on `wacwini`, keeps third-party actions, toolchain versions, Docker bases and npm dependencies current. A repo's `renovate.json` extends one of two presets kept here, so a policy change is one edit in this repo:
 
 - `github>willfell/wac.lab.actions//renovate/fleet` opens no update for `willfell/wac.lab.actions`, `wacwini/*` or `@willfell/*`, groups everything else into one PR per repo opened at most once a month (the first day, UTC), and never automerges.
 - `github>willfell/wac.lab.actions//renovate/fleet-automerge` is the same and automerges a green PR through Renovate's own merge (`platformAutomerge: false`). Use it only in a repo where a merge deploys nothing; a repo whose merge deploys stays on `renovate/fleet`.
