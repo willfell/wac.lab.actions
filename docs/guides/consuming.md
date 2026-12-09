@@ -14,6 +14,15 @@ A repo that must wait out a problem may hold on an exact commit SHA. A hold is l
 
 Nothing else is pinned to a tag or a floating major. Tags and CHANGELOG rows are a record; see [releasing](releasing.md).
 
+## Keeping third-party pins current: the Renovate presets
+
+Renovate, the Mend GitHub App on `wacwini`, keeps third-party actions, toolchain versions, Docker bases and npm dependencies current. A repo's `renovate.json` extends one of two presets kept here, so a policy change is one edit in this repo:
+
+- `github>willfell/wac.lab.actions//renovate/fleet` opens no update for `willfell/wac.lab.actions`, `wacwini/*` or `@willfell/*`, groups everything else into one PR per repo opened at most once a month (the first day, UTC), and never automerges.
+- `github>willfell/wac.lab.actions//renovate/fleet-automerge` is the same and automerges a green PR through Renovate's own merge (`platformAutomerge: false`). Use it only in a repo where a merge deploys nothing; a repo whose merge deploys stays on `renovate/fleet`.
+
+A vulnerability alert opens its PR at once, outside the monthly schedule, in both presets. `python3 scripts/tests/renovate-preset.test.py` and `renovate-config-validator` guard them in CI.
+
 ## Bumping the deploy pair: the two tables
 
 - [CHANGELOG.md](https://github.com/willfell/wac.lab.actions/blob/main/CHANGELOG.md)
