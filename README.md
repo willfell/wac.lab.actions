@@ -42,14 +42,13 @@ Pin every workflow, action and checkout at `main`:
 ```
 
 A merge to `main` reaches every consumer at its next run, so `main` stays
-backward compatible: inputs and outputs are only added. The one exception is
-`wac-ci.yml` and `wac-cd.yml` in a repo with `cd.yml`, which pin one exact tag
-(`@vX.Y.Z`) because the ci-deploy gateway trusts only a tagged `wac-cd.yml`.
+backward compatible: inputs and outputs are only added. `wac-ci.yml` and
+`wac-cd.yml` are pinned at `@main` too, and the ci-deploy gateway admits a
+release only from `wac-cd.yml@refs/heads/main`.
 
 [CHANGELOG.md](CHANGELOG.md) records which components each tag changed, and
 [CONSUMERS.md](CONSUMERS.md) records every repo, file and pin. Why the rule
-exists and how a bump walk uses the two files:
-[docs/guides/consuming.md](docs/guides/consuming.md). Changing a component and
+exists: [docs/guides/consuming.md](docs/guides/consuming.md). Changing a component and
 cutting a tag: [docs/guides/releasing.md](docs/guides/releasing.md).
 
 `lab-build`, `lab-deploy` and `lab-gitops-deploy` were removed in `v1.30.0`.

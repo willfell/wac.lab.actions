@@ -56,7 +56,7 @@ hemi refuses to cut an app over until its `cd.yml` meets the first two.
 **The caller file must be `.github/workflows/cd.yml`.** The gateway admits a
 release only from that caller file on `refs/heads/main`, for a `push` or
 `workflow_dispatch` event, whose job workflow ref is exactly
-`willfell/wac.lab.actions/.github/workflows/wac-cd.yml@refs/tags/vX.Y.Z`. That
+`willfell/wac.lab.actions/.github/workflows/wac-cd.yml@refs/heads/main`. That
 is why the gateway call is a job in `wac-cd.yml` itself rather than a step in
 the caller's own workflow: such a step would carry the caller's identity, and
 the gateway used
