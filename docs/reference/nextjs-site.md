@@ -17,7 +17,7 @@ drifted -- one step and one invalidation path apart.
 ```yaml
 jobs:
   deploy:
-    uses: willfell/wac.lab.actions/.github/workflows/nextjs-site-deploy.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/nextjs-site-deploy.yml@main
     permissions:
       id-token: write
       contents: read
@@ -157,7 +157,7 @@ Next.js site still builds, without any of the deploy steps.
 ```yaml
 jobs:
   check:
-    uses: willfell/wac.lab.actions/.github/workflows/nextjs-site-check.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/nextjs-site-check.yml@main
 ```
 
 | Input | Meaning | Default |

@@ -203,6 +203,42 @@ class CompatTests(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn('tool', done.stdout)
 
+    def test_renaming_a_workflow_between_yml_and_yaml_fails(self):
+        repo = Repo(self)
+        git(repo.root, 'mv', '.github/workflows/gate.yml', '.github/workflows/gate.yaml')
+        repo.commit()
+        done = repo.run()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('gate.yml', done.stdout)
+
+    def test_a_workflow_and_an_action_with_one_name_are_checked_apart(self):
+        repo = Repo(self)
+        write(repo.root, 'gate/action.yml', ACTION.replace('name: tool', 'name: gate'))
+        git(repo.root, 'add', '-A')
+        git(repo.root, 'commit', '-q', '-m', 'base2')
+        git(repo.root, 'branch', '-f', 'origin-main')
+        repo.edit('.github/workflows/gate.yml', "      mode:\n        type: string\n        default: fleet\n", '')
+        repo.commit()
+        done = repo.run()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('mode', done.stdout)
+
+    def test_a_changed_input_type_fails(self):
+        repo = Repo(self)
+        repo.edit('.github/workflows/gate.yml', "      mode:\n        type: string\n        default: fleet\n", "      mode:\n        type: boolean\n        default: false\n")
+        repo.commit()
+        done = repo.run()
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('mode', done.stdout)
+        self.assertIn('type', done.stdout)
+
+    def test_an_unchanged_input_type_passes(self):
+        repo = Repo(self)
+        repo.edit('.github/workflows/gate.yml', "        default: fleet\n", "        default: other\n")
+        repo.commit()
+        done = repo.run()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
     def test_removed_output(self):
         repo = Repo(self)
         repo.edit('.github/workflows/gate.yml', "    outputs:\n      result:\n        value: ${{ jobs.run.outputs.result }}\n", '')

@@ -6,7 +6,7 @@ over verified TLS, and proves both receipts. Its one caller is wac.lab's
 `warehouse-image.yml`, which runs it before publishing the warehouse image pin.
 
 ```yaml
-- uses: willfell/wac.lab.actions/lab-release@vX.Y.Z
+- uses: willfell/wac.lab.actions/lab-release@main
   with:
     operation: migrate
     wait_timeout: "2700"

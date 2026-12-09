@@ -6,7 +6,7 @@ onto different tool versions and, on the arm64 consumers, hard-coded one
 architecture's release-asset URLs.
 
 ```yaml
-- uses: willfell/wac.lab.actions/lab-kubeconform@vX.Y.Z
+- uses: willfell/wac.lab.actions/lab-kubeconform@main
   with:
     kustomize_dir: deploy/k8s
 ```

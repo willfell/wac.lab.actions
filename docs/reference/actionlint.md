@@ -12,7 +12,7 @@ GitHub-hosted caller pays nothing.
 ```yaml
 jobs:
   lint:
-    uses: willfell/wac.lab.actions/.github/workflows/actionlint.yml@vX.Y.Z
+    uses: willfell/wac.lab.actions/.github/workflows/actionlint.yml@main
     permissions:
       contents: read
 ```

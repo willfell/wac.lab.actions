@@ -1,9 +1,10 @@
 """Fail a change to a component that could break a consumer pinned at main.
 
 Compares the components in the working tree with the same components at the merge base with --base.
-A component is a reusable workflow (a workflow file with a workflow_call trigger) or a composite
-action (a top-level directory with an action.yml). Inputs, secrets and outputs may only be added,
-and a new input must be optional. Each finding is printed on its own line; the exit code is 1 when
+A component is a reusable workflow (a workflow file with a workflow_call trigger, named by its file
+name, so a .yml to .yaml rename is a removal) or a composite action (a top-level directory with an
+action.yml). Inputs, secrets and outputs may only be added, a new input must be optional and an
+input keeps its type. Each finding is printed on its own line; the exit code is 1 when
 there is one.
 """
 
@@ -60,14 +61,20 @@ def is_required(spec: object) -> bool:
     return bool(spec.get("required")) and "default" not in spec
 
 
+def input_type(spec: object) -> str | None:
+    if isinstance(spec, dict) and isinstance(spec.get("type"), str):
+        return spec["type"]
+    return None
+
+
 def collect(read, paths: list[str]) -> dict[str, dict[str, dict[str, dict]]]:
     found: dict[str, dict[str, dict[str, dict]]] = {}
     for path in paths:
         parts = path.split("/")
         if path.startswith(WORKFLOWS + "/") and len(parts) == 3 and path.endswith((".yml", ".yaml")):
-            name, kind = Path(path).stem, "workflow"
+            name, kind = parts[2], "workflow"
         elif len(parts) == 2 and parts[1] == "action.yml":
-            name, kind = parts[0], "action"
+            name, kind = parts[0] + "/", "action"
         else:
             continue
         shape = interface(yaml.safe_load(read(path)), kind)
@@ -94,6 +101,11 @@ def findings(before: dict, after: dict) -> list[str]:
                     problems.append(f"{name}: new {kind} {item} is required")
                 elif not is_required(old[kind][item]):
                     problems.append(f"{name}: {kind} {item} made required")
+        for item in sorted(set(old["input"]) & set(new["input"])):
+            before_type = input_type(old["input"][item])
+            after_type = input_type(new["input"][item])
+            if before_type is not None and before_type != after_type:
+                problems.append(f"{name}: input {item} type changed from {before_type} to {after_type}")
     return problems
 
 
