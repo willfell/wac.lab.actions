@@ -172,9 +172,9 @@ jobs:
           if [[ -n "$settings" && "$DEPLOY" != true ]]; then
             fail "settings_revision cannot be combined with deploy: false"
           fi
-      - name: Check out the app (actions/checkout v7.0.1)
+      - name: Check out the app (actions/checkout v7)
         timeout-minutes: 5
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           fetch-tags: true
@@ -183,9 +183,9 @@ jobs:
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7.0.1)
+      - name: Check out the shared scripts (actions/checkout v7)
         timeout-minutes: 3
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        uses: actions/checkout@v7
         with:
           repository: willfell/wac.lab.actions
           ref: ${{ job.workflow_sha }}
@@ -211,9 +211,9 @@ jobs:
             exit 1
           fi
           cat "$RUNNER_TEMP/contract.out" >> "$GITHUB_OUTPUT"
-      - name: Upload the settings copy (actions/upload-artifact v7.0.2)
+      - name: Upload the settings copy (actions/upload-artifact v7)
         timeout-minutes: 3
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: actions/upload-artifact@v7
         if: steps.contract.outputs.source == 'hemi'
         with:
           name: wac-cd-contract
@@ -732,16 +732,16 @@ jobs:
           fi
           echo "::error::wac-cd: shadow needs python3 3.12 or later on the runner; found $found on $JOB_RUNNER_NAME ($JOB_RUNNER_OS, $JOB_RUNNER_ARCH)."
           exit 1
-      - name: Check out the app (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the app (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Require the defining workflow commit
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the shared scripts (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           repository: willfell/wac.lab.actions
           ref: ${{ job.workflow_sha }}
@@ -773,16 +773,16 @@ jobs:
     outputs:
       images: ${{ steps.images.outputs.images }}
     steps:
-      - name: Check out the app (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the app (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Require the defining workflow commit
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the shared scripts (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           repository: willfell/wac.lab.actions
           ref: ${{ job.workflow_sha }}
@@ -794,8 +794,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/wacd"
           mv .wacd "$RUNNER_TEMP/wacd"
           echo "WACD_SCRIPTS=$RUNNER_TEMP/wacd/scripts" >> "$GITHUB_ENV"
-      - name: Set up Python (actions/setup-python v7.1.0)
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - name: Set up Python (actions/setup-python v7)
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install crane
@@ -902,8 +902,8 @@ jobs:
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the shared scripts (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           repository: willfell/wac.lab.actions
           ref: ${{ job.workflow_sha }}
@@ -915,8 +915,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/wacd"
           mv .wacd "$RUNNER_TEMP/wacd"
           echo "WACD_SCRIPTS=$RUNNER_TEMP/wacd/scripts" >> "$GITHUB_ENV"
-      - name: Set up Python (actions/setup-python v7.1.0)
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - name: Set up Python (actions/setup-python v7)
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Retag the running images
@@ -939,16 +939,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Check out the app (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the app (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Require the defining workflow commit
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the shared scripts (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           repository: willfell/wac.lab.actions
           ref: ${{ job.workflow_sha }}
@@ -960,8 +960,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/wacd"
           mv .wacd "$RUNNER_TEMP/wacd"
           echo "WACD_SCRIPTS=$RUNNER_TEMP/wacd/scripts" >> "$GITHUB_ENV"
-      - name: Set up Python (actions/setup-python v7.1.0)
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - name: Set up Python (actions/setup-python v7)
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install helm
@@ -982,9 +982,9 @@ jobs:
       - name: Clear any copy in the checkout
         shell: bash
         run: rm -rf .wacd-contract
-      - name: Download the settings copy plan read (actions/download-artifact v8.0.2)
+      - name: Download the settings copy plan read (actions/download-artifact v8)
         id: copy
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        uses: actions/download-artifact@v8
         if: needs.plan.outputs.source == 'hemi'
         with:
           name: wac-cd-contract
@@ -1113,8 +1113,8 @@ jobs:
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the shared scripts (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           repository: willfell/wac.lab.actions
           ref: ${{ job.workflow_sha }}
@@ -1166,8 +1166,8 @@ jobs:
             --images "$IMAGES" --wait-timeout "$WAIT_TIMEOUT" \
             --mode "$MODE" --tag "$TAG" --expected-sha "$EXPECTED_SHA" \
             --receipt "$RUNNER_TEMP/wac-cd-release.json"
-      - name: Upload the release receipt (actions/upload-artifact v7.0.2)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - name: Upload the release receipt (actions/upload-artifact v7)
+        uses: actions/upload-artifact@v7
         with:
           name: wac-cd-release-${{ needs.plan.outputs.version }}
           path: ${{ runner.temp }}/wac-cd-release.json
@@ -1200,16 +1200,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Set up Python (actions/setup-python v7.1.0)
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - name: Set up Python (actions/setup-python v7)
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Require the defining workflow commit
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7.0.1)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Check out the shared scripts (actions/checkout v7)
+        uses: actions/checkout@v7
         with:
           repository: willfell/wac.lab.actions
           ref: ${{ job.workflow_sha }}
