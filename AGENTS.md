@@ -102,7 +102,10 @@ inputs, outputs and the incident history behind its design.
    are only added, a new input is optional, and a breaking change ships under a
    new component name. `check_compat.py` fails a change that breaks this.
    `check_actions.py` fails on `@main` or `@master` in any action or reusable
-   workflow, which call each other by local path.
+   workflow, which call each other by local path. A third-party action here is
+   on a major tag, or on an exact version where upstream publishes no major tag
+   for it, never a SHA; which actions may do that is wacwini/wac.lab.iac's
+   `NO_MAJOR_TAG` (`test_third_party_actions_float_on_a_major_tag`).
 2. Tags are a record that nothing consumes, versioned by
    `docs/guides/releasing.md`: patch is a fix that changes no input, output or
    caller obligation; minor is a new or removed component or input, or a

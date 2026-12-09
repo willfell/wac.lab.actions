@@ -107,7 +107,7 @@ The hand-offs:
 
 `image-cache` and `deploy` check out no caller code, run no `node`, `yarn`,
 `npm` or Python, set `PYTHONSAFEPATH: "1"` for the job, and use only the
-commit-pinned checkout, artifact and `configure-aws-credentials` actions.
+allowlisted checkout, artifact and `configure-aws-credentials` actions.
 `.github/scripts/test_reusable_workflows.py` fails when any of that, or the
 job graph and permissions above, changes.
 

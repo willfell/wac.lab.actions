@@ -22,10 +22,9 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-#: Refs a consuming workflow must never be told to use. `@main` lets an
-#: unrelated push here change how someone else builds and deploys; a floating
-#: major is the same hole with a slower fuse, which is exactly how `v1` went
-#: stale carrying a `gh` dependency the runner image does not have.
+#: Refs an action or reusable workflow here must not use. Third-party actions
+#: float on a major tag, never a branch, and this repo's own components are
+#: called by local path, so a run uses the commit under review.
 FLOATING_REFS = ("@main", "@master")
 
 #: The input every reusable workflow here exposes so a caller can send the job
@@ -87,7 +86,7 @@ def _check_schema(path: Path, doc: dict) -> list[str]:
 def _check_no_floating_refs(path: Path) -> list[str]:
     text = path.read_text()
     return [
-        f"{path}: pins a floating ref ({ref}) -- consumers must be given an exact tag"
+        f"{path}: pins a branch ref ({ref}) -- use a major tag, or a local path for this repo"
         for ref in FLOATING_REFS
         if ref in text
     ]

@@ -208,8 +208,8 @@ none of them runs anything fetched at run time. Each uses the runner image's own
 `python3`, which its first step requires to be 3.12 or later and to import the standard modules the scripts need, failing with the
 runner's name, OS and architecture and the `python3` path and version it found
 (`shadow` records its clock stamp first, then checks), and each uses only actions
-pinned by full commit SHA, with the tag in each step's name. `deploy` and
-`shadow` used to run `actions/setup-python` on tag-pinned actions, which
+on the test's allowlist, with the tag in each step's name. `deploy` and
+`shadow` used to run `actions/setup-python`, which
 downloaded a Python build at run time on the fleet's runners. A caller's
 `runner`, or `CI_RUNNER_SMALL` when `runner` is empty, must therefore provide
 `python3` 3.12 or later with the standard library intact: the fleet's runner
@@ -225,10 +225,12 @@ failing later inside the gateway call; an interpreter that dies importing
 them (a signal, a crash) is named by its exit status.
 `.github/scripts/test_reusable_workflows.py` holds every job of every reusable
 workflow here, and every job anywhere that holds `id-token: write`, to an
-allowlist of actions pinned by full commit SHA, one commit per action, each
-recorded with the release tag it was resolved from and named with that tag in
-its step; a job that calls a reusable workflow names a local file or another
-repository's workflow at a full commit SHA. A job of `wac-cd` or `wac-ci` that holds `id-token: write` may use
+allowlist of actions, one tag per action and named with that tag in its step:
+the major tag, or an exact version where upstream publishes no major tag for it
+(`astral-sh/setup-uv`). A job that calls a reusable workflow names a local file
+or a third party's workflow at a major or exact version tag. The same file
+refuses a SHA or a branch for any third-party `uses:` in a workflow or an
+action. A job of `wac-cd` or `wac-ci` that holds `id-token: write` may use
 only the checkout and artifact actions on that list, exempts none, and is refused a step that runs
 `install-tools.sh`, `pip`, `npm`, `npx`, `uvx`, `curl` piped to a shell, or
 `get-helm`. `install-helm.sh` is allowed: it checks a committed digest before

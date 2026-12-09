@@ -16,28 +16,29 @@ spec.loader.exec_module(module)
 
 GUARD_RUN = '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
 
-# Every action a reusable workflow here uses, pinned by commit with the release tag the
-# commit was resolved from; the step that uses one says "<action> <tag>" in its
-# name. A tag can be moved, so a job holding a write token (or able to mint one)
-# would otherwise run whatever the tag points at today. One commit per action,
-# so every job of a run, upload and download alike, runs the same release.
-PINNED_ACTIONS = {
-    "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1": "v7.0.1",
-    "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9": "v7.0.2",
-    "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333": "v8.0.2",
-    "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0": "v7.1.0",
-    "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1": "v7.1.0",
-    "actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5": "v7.1.0",
-    "astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2": "v10.3.3",
-    "raven-actions/actionlint@3d39aea434753780c3b3d4a1a31c854b4dbf49d7": "v2.2.0",
-    "aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd": "v6.3.0",
+# Every action a reusable workflow here uses, at the major tag it floats on, or
+# at an exact version where upstream publishes no major tag that holds it; the
+# step that uses one says "<action> <tag>" in its name. One tag per action, so
+# every job of a run, upload and download alike, runs the same release.
+ALLOWED_ACTIONS = {
+    "actions/checkout": "v7",
+    "actions/upload-artifact": "v7",
+    "actions/download-artifact": "v8",
+    "actions/setup-python": "v7",
+    "actions/setup-node": "v7",
+    "actions/setup-go": "v7",
+    "astral-sh/setup-uv": "v10.4.2",
+    "raven-actions/actionlint": "v2",
+    "aws-actions/configure-aws-credentials": "v6",
 }
 # A GitHub OIDC token does not say which step minted it, so any code that runs
 # in a job holding id-token: write can mint a gateway token. Such a job may use
-# only these of the pinned actions, and may not run a fetched installer.
+# only these of the allowed actions, and may not run a fetched installer.
 # install-helm.sh is allowed: it checks a committed digest before it runs
 # anything.
-CALLED_WORKFLOW = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@[0-9a-f]{40}")
+CALLED_WORKFLOW = re.compile(
+    r"(?!(?:wacwini|willfell)/)[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml@v\d+(\.\d+\.\d+)?"
+)
 ID_TOKEN_ACTIONS = ("actions/checkout", "actions/upload-artifact", "actions/download-artifact")
 FETCHED_INSTALLERS = (
     ("install-tools.sh", re.compile(r"install-tools\.sh")),
@@ -55,7 +56,7 @@ SITE_CODE_RUNNERS = (
     ("node", re.compile(r"\bnode\b")),
 )
 # nextjs-site-deploy's token jobs assume an AWS role, so they may also use the
-# pinned configure-aws-credentials. They check out no caller code at all: only
+# allowed configure-aws-credentials. They check out no caller code at all: only
 # this repository, at the defining commit, for its scripts.
 SITE_TOKEN_ACTIONS = ID_TOKEN_ACTIONS + ("aws-actions/configure-aws-credentials",)
 KNOWN_ID_TOKEN_EXPOSURES_TO_REMOVE = ()
@@ -67,6 +68,36 @@ def load_module(name, path):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+FIRST_PARTY_OWNERS = ("wacwini", "willfell")
+THIRD_PARTY_REF = re.compile(r"v\d+(\.\d+\.\d+)?")
+
+
+def third_party_ref_problems(target):
+    """A third-party `uses:` is on a major tag, or on an exact version tag.
+
+    Which actions may use an exact version is wac.lab.iac's NO_MAJOR_TAG alone,
+    so any v<x>.<y>.<z> passes here and the fleet drift audit judges it.
+    """
+    if target.startswith(("./", "docker://")):
+        return []
+    name, _, ref = target.partition("@")
+    if name.split("/")[0].lower() in FIRST_PARTY_OWNERS or THIRD_PARTY_REF.fullmatch(ref):
+        return []
+    return [f"{target} is neither a major tag nor an exact version tag"]
+
+
+def uses_targets(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "uses" and isinstance(value, str):
+                yield value
+            else:
+                yield from uses_targets(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from uses_targets(item)
 
 
 def guard_step():
@@ -109,27 +140,27 @@ def holds_write(doc, job):
     return isinstance(permissions, dict) and "write" in permissions.values()
 
 
-def pinned_action_problems(job_name, job, allowed=None):
+def allowed_action_problems(job_name, job, allowed=None):
     """Each step's action must be on the allowlist (and in `allowed`, when given) and named with its tag.
 
     A job that calls a reusable workflow must name a local file, itself held to
-    this rule, or another repository's workflow at a full commit SHA.
+    this rule, or a third party's workflow at a major or exact version tag.
     """
     problems = []
     called = job.get("uses")
     if called is not None and not (str(called).startswith("./.github/workflows/")
                                    or CALLED_WORKFLOW.fullmatch(str(called))):
-        problems.append(f"{job_name}: calls {called}, which is neither a local workflow nor pinned by commit")
+        problems.append(f"{job_name}: calls {called}, which is neither a local workflow nor a third party's at a version tag")
     for index, step in enumerate(job.get("steps") or []):
         uses = step.get("uses")
         if uses is None:
             continue
         where = f"{job_name} steps[{index}]"
-        action = uses.split("@")[0]
-        tag = PINNED_ACTIONS.get(uses)
-        if tag is None or (allowed is not None and action not in allowed):
-            problems.append(f"{where}: {uses} is not a commit-pinned action on the allowlist")
-        elif f"{action} {tag}" not in str(step.get("name", "")):
+        action, _, ref = uses.partition("@")
+        tag = ALLOWED_ACTIONS.get(action)
+        if tag != ref or (allowed is not None and action not in allowed):
+            problems.append(f"{where}: {uses} is not an action on the allowlist at its tag")
+        elif not re.search(rf"{re.escape(action)} {re.escape(tag)}(?![\w.])", str(step.get("name", ""))):
             problems.append(f"{where}: the step name does not say {action} {tag}")
     return problems
 
@@ -139,7 +170,7 @@ def id_token_problems(doc, job_name, job, allowed=ID_TOKEN_ACTIONS):
     problems = []
     if "uses" in job:
         problems.append(f"{job_name}: calls {job['uses']} while holding id-token: write")
-    problems.extend(pinned_action_problems(job_name, job, allowed))
+    problems.extend(allowed_action_problems(job_name, job, allowed))
     for index, step in enumerate(job.get("steps") or []):
         for label, pattern in FETCHED_INSTALLERS + SITE_CODE_RUNNERS:
             if pattern.search(str(step.get("run", ""))):
@@ -178,6 +209,29 @@ def runner_problems(jobs, name="wac-ci.yml"):
 
 
 class ReusableWorkflowTests(unittest.TestCase):
+    def test_third_party_actions_float_on_a_major_tag(self):
+        import yaml
+
+        root = Path(__file__).resolve().parents[2]
+        files = [*root.glob(".github/workflows/*.yml"), *root.glob(".github/workflows/*.yaml")]
+        files += [path for name in ("action.yml", "action.yaml") for path in root.rglob(name)
+                  if ".claude" not in path.relative_to(root).parts]
+        seen = []
+        for path in sorted(files):
+            for target in uses_targets(yaml.safe_load(path.read_text())):
+                seen.append((path.name, target))
+                with self.subTest(file=str(path.relative_to(root)), uses=target):
+                    self.assertEqual(third_party_ref_problems(target), [])
+        self.assertTrue(any(name == "action.yml" and target.startswith("actions/") for name, target in seen))
+        self.assertTrue(any(name == "wac-cd.yml" and target.startswith("actions/") for name, target in seen))
+        for ref in ("a" * 40, "main", "master", "releases/v4", "v4.2", "4", "v4-beta", ""):
+            with self.subTest(refused=ref):
+                self.assertEqual(len(third_party_ref_problems(f"someone/else@{ref}")), 1)
+        for target in ("someone/else@v4", "someone/else/sub@v10.4.2", "./lab-tools",
+                       "willfell/wac.lab.actions/required@main", "docker://alpine:3"):
+            with self.subTest(accepted=target):
+                self.assertEqual(third_party_ref_problems(target), [])
+
     def test_nested_call_job_passes_the_runner_through(self):
         self.assertEqual(runner_problems({"lint": nested_call()}), [])
 
@@ -1304,16 +1358,15 @@ class ReusableWorkflowTests(unittest.TestCase):
                 self.assertEqual(id_token_problems(doc, name, doc["jobs"][name]), [])
 
     def test_the_id_token_rule_names_each_way_in(self):
-        pinned = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-        good = {"name": "Check out (actions/checkout v7.0.1)", "uses": pinned}
+        pinned = "actions/checkout@v7"
+        good = {"name": "Check out (actions/checkout v7)", "uses": pinned}
         cases = (
-            ("tag-pinned action", {"name": "x (actions/checkout v4)", "uses": "actions/checkout@v4"}, "allowlist"),
-            ("setup-python", {"name": "x", "uses": "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065"},
+            ("another major", {"name": "x (actions/checkout v4)", "uses": "actions/checkout@v4"}, "allowlist"),
+            ("setup-python by commit", {"name": "x", "uses": "actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065"},
              "allowlist"),
-            ("setup-python pinned on the allowlist",
-             {"name": "x (actions/setup-python v7.1.0)",
-              "uses": "actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"}, "allowlist"),
-            ("unnamed pin", {"uses": pinned}, "step name"),
+            ("setup-python on the allowlist",
+             {"name": "x (actions/setup-python v7)", "uses": "actions/setup-python@v7"}, "allowlist"),
+            ("unnamed step", {"uses": pinned}, "step name"),
             ("install-tools", {"run": 'bash "$WACD_SCRIPTS"/install-tools.sh helm'}, "install-tools.sh"),
             ("pip", {"run": "pip install requests"}, "pip"),
             ("pip3", {"run": "python3 -m pip3 install x"}, "pip"),
@@ -1340,7 +1393,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertFalse(holds_id_token(inherited, {"permissions": {"contents": "read"}}))
         self.assertTrue(holds_id_token({}, {"permissions": "write-all"}))
 
-    def test_jobs_run_only_commit_pinned_allowlisted_actions(self):
+    def test_jobs_run_only_allowlisted_actions_at_their_tag(self):
         """Every job of every reusable workflow, and every job anywhere that holds id-token: write."""
         import yaml
 
@@ -1359,7 +1412,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                 if not is_reusable and not holds_id_token(doc, job):
                     continue
                 with self.subTest(workflow=path.name, job=job_name):
-                    self.assertEqual(pinned_action_problems(job_name, job), [])
+                    self.assertEqual(allowed_action_problems(job_name, job), [])
         for name in ("wac-cd.yml", "wac-ci.yml", "actionlint.yml", "techdocs.yml", "agents-md.yml",
                      "nextjs-site-check.yml", "nextjs-site-deploy.yml"):
             self.assertIn(name, reusable)
@@ -1392,40 +1445,42 @@ class ReusableWorkflowTests(unittest.TestCase):
         problems = module._check_runner_is_a_caller_choice(Path("wf.yml"), {"name": "wf", "on": "workflow_call", "jobs": jobs})
         self.assertTrue(any("declares no `runner` input" in p for p in problems), problems)
 
-    def test_the_pinned_action_rule_names_each_way_in(self):
-        self.assertEqual(len({uses.split("@")[0] for uses in PINNED_ACTIONS}), len(PINNED_ACTIONS),
-                         "one commit per action")
-        for uses, tag in PINNED_ACTIONS.items():
-            with self.subTest(uses=uses):
-                self.assertRegex(uses, r"^[a-z0-9-]+/[a-z0-9-]+@[0-9a-f]{40}$")
-                self.assertRegex(tag, r"^v\d+\.\d+\.\d+$")
-        node = "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1"
-        good = {"name": "Set up Node (actions/setup-node v7.1.0)", "uses": node}
+    def test_the_allowed_action_rule_names_each_way_in(self):
+        for action, tag in ALLOWED_ACTIONS.items():
+            with self.subTest(action=action):
+                self.assertRegex(action, r"^[a-z0-9-]+/[a-z0-9-]+$")
+                self.assertEqual(third_party_ref_problems(f"{action}@{tag}"), [])
+        node = "actions/setup-node@v7"
+        good = {"name": "Set up Node (actions/setup-node v7)", "uses": node}
         cases = (
-            ("tag-pinned", {"name": "x (actions/setup-node v4)", "uses": "actions/setup-node@v4"}, "allowlist"),
-            ("a commit off the allowlist",
-             {"name": "x (actions/setup-node v4.4.0)", "uses": "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"},
+            ("another major", {"name": "x (actions/setup-node v4)", "uses": "actions/setup-node@v4"}, "allowlist"),
+            ("a commit",
+             {"name": "x (actions/setup-node v7)", "uses": "actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020"},
              "allowlist"),
+            ("a branch", {"name": "x (actions/setup-node v7)", "uses": "actions/setup-node@main"}, "allowlist"),
             ("unnamed", {"uses": node}, "step name"),
             ("named with another tag", {"name": "x (actions/setup-node v4)", "uses": node}, "step name"),
+            ("named with an exact version", {"name": "x (actions/setup-node v7.4.5)", "uses": node}, "step name"),
         )
         for label, step, expected in cases:
             with self.subTest(case=label):
-                problems = pinned_action_problems("job", {"steps": [good, {"run": "true"}, step]})
+                problems = allowed_action_problems("job", {"steps": [good, {"run": "true"}, step]})
                 self.assertEqual(len(problems), 1, problems)
                 self.assertIn(expected, problems[0])
-        self.assertEqual(pinned_action_problems("job", {"steps": [good, {"run": "true"}]}), [])
+        self.assertEqual(allowed_action_problems("job", {"steps": [good, {"run": "true"}]}), [])
         sha = "a" * 40
+        refused = "version tag"
         for label, called, expected in (
             ("a local workflow", "./.github/workflows/actionlint.yml", None),
-            ("another repository's workflow at a commit", f"someone/else/.github/workflows/x.yml@{sha}", None),
-            ("another repository's workflow at a branch", "someone/else/.github/workflows/x.yml@main", "pinned by commit"),
-            ("another repository's workflow at a tag", "someone/else/.github/workflows/x.yml@v1", "pinned by commit"),
-            ("a short SHA", "someone/else/.github/workflows/x.yml@aaaaaaa", "pinned by commit"),
-            ("a local path outside the workflows", "./lab-tools", "pinned by commit"),
+            ("a third party's workflow at a major tag", "someone/else/.github/workflows/x.yml@v1", None),
+            ("a third party's workflow at an exact version", "someone/else/.github/workflows/x.yml@v1.2.3", None),
+            ("a third party's workflow at a commit", f"someone/else/.github/workflows/x.yml@{sha}", refused),
+            ("a third party's workflow at a branch", "someone/else/.github/workflows/x.yml@main", refused),
+            ("this fleet's workflow at a tag", "willfell/wac.lab.actions/.github/workflows/techdocs.yml@v1", refused),
+            ("a local path outside the workflows", "./lab-tools", refused),
         ):
             with self.subTest(call=label):
-                problems = pinned_action_problems("job", {"uses": called})
+                problems = allowed_action_problems("job", {"uses": called})
                 if expected is None:
                     self.assertEqual(problems, [])
                 else:
@@ -1470,16 +1525,16 @@ class ReusableWorkflowTests(unittest.TestCase):
                 self.assertEqual([step["with"]["repository"] for step in checkouts], ["willfell/wac.lab.actions"])
 
     def test_the_site_token_rule_names_each_way_in(self):
-        pinned = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
-        shared = {"name": "Check out the shared scripts (actions/checkout v7.0.1)", "uses": pinned,
+        pinned = "actions/checkout@v7"
+        shared = {"name": "Check out the shared scripts (actions/checkout v7)", "uses": pinned,
                   "with": {"repository": "willfell/wac.lab.actions", "ref": SHA, "path": ".lab-actions",
                            "persist-credentials": False}}
-        credentials = {"name": "x (aws-actions/configure-aws-credentials v6.3.0)",
-                       "uses": "aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd"}
+        credentials = {"name": "x (aws-actions/configure-aws-credentials v6)",
+                       "uses": "aws-actions/configure-aws-credentials@v6"}
         safe = {"PYTHONSAFEPATH": "1"}
-        node = {"name": "x (actions/setup-node v7.1.0)", "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1"}
+        node = {"name": "x (actions/setup-node v7)", "uses": "actions/setup-node@v7"}
         cases = (
-            ("the caller's checkout", safe, {"name": "Check out (actions/checkout v7.0.1)", "uses": pinned}, "calling"),
+            ("the caller's checkout", safe, {"name": "Check out (actions/checkout v7)", "uses": pinned}, "calling"),
             ("another repository's checkout", safe,
              {**shared, "with": {"repository": "someone/site", "ref": SHA}}, "calling"),
             ("this repository at a branch", safe, {**shared, "with": {**shared["with"], "ref": "main"}}, "calling"),
@@ -3289,7 +3344,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertEqual(scope["runs-on"], "${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}")
         self.assertEqual(scope["env"], {"PYTHONSAFEPATH": "1"})
         self.assertNotIn("name", scope, "the job's check is named wacd-ci / scope")
-        self.assertEqual(pinned_action_problems("scope", scope, ID_TOKEN_ACTIONS), [])
+        self.assertEqual(allowed_action_problems("scope", scope, ID_TOKEN_ACTIONS), [])
         for index, step in enumerate(scope["steps"]):
             with self.subTest(step=step.get("name", index)):
                 self.assertIsInstance(step.get("timeout-minutes"), int)
