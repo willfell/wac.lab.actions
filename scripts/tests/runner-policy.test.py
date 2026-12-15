@@ -672,6 +672,32 @@ class DockerAndReleaseTests(unittest.TestCase):
         named = policy.load_policy(policy_value(docker=['CI_RUNNER_STANDARD'], jobs={'example': {'ci.yml/a': 'CI_RUNNER_SMALL'}}))
         self.assertTrue(any('docker' in f[2] for f in self.judge(self.with_services('${{ vars.CI_RUNNER_SMALL }}'), named)))
 
+    def routed_with_services(self, lab, overflow, key='services'):
+        body = '    services:\n      db:\n        image: postgres:16\n' if key == 'services' else '    container:\n      image: node:22\n'
+        return (
+            'jobs:\n  route:\n    runs-on: ${{ vars.CI_RUNNER_SMALL }}\n    outputs:\n      runners: ${{ steps.r.outputs.runners }}\n'
+            '    steps:\n      - id: r\n        uses: willfell/wac.lab.actions/lab-route@v1.40.0\n        with:\n'
+            f'          lab: ${{{{ vars.{lab} }}}}\n          overflow: ${{{{ vars.{overflow} }}}}\n          jobs: test\n'
+            '  test:\n    needs: route\n    runs-on: ${{ fromJSON(needs.route.outputs.runners).test }}\n' + body + '    steps:\n      - run: make test'
+        )
+
+    def test_a_services_job_routed_by_lab_route_is_held_to_the_docker_variables(self):
+        for key in ['services', 'container']:
+            with self.subTest(key=key, case='docker lab and overflow'):
+                self.assertEqual(self.judge(self.routed_with_services('CI_RUNNER_STANDARD', 'CI_RUNNER_STANDARD', key), self.docker()), [])
+            for lab, overflow in [('CI_RUNNER_SMALL', 'CI_RUNNER_STANDARD'), ('CI_RUNNER_STANDARD', 'CI_RUNNER_LARGE'), ('CI_RUNNER_SMALL', 'CI_RUNNER_LARGE')]:
+                with self.subTest(key=key, lab=lab, overflow=overflow):
+                    findings = self.judge(self.routed_with_services(lab, overflow, key), self.docker())
+                    self.assertTrue(any(f[1] == 'runs-on' and key in f[2] and 'docker' in f[2] for f in findings), findings)
+        self.assertEqual(self.judge(self.routed_with_services('CI_RUNNER_SMALL', 'CI_RUNNER_LARGE'), policy.load_policy(POLICY_TEXT)), [])
+
+    def test_the_actionlint_page_states_what_rule_six_refuses(self):
+        page = (Path(__file__).resolve().parents[2] / 'docs' / 'reference' / 'actionlint.md').read_text()
+        rule = page.split('6. A call to', 1)[1].split('\n\n', 1)[0]
+        self.assertIn('bare `inputs.runner`', rule)
+        for uses in [self.WAC_CD, self.WAC_CI]:
+            self.assertTrue(self.judge(self.release(uses, 'runner', '${{ inputs.runner }}'), policy.load_policy(POLICY_TEXT)))
+
     def test_reusable_cluster_jobs_fall_back_to_the_small_size(self):
         import yaml
 

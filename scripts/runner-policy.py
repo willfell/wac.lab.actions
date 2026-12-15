@@ -186,6 +186,23 @@ def routed_runner(value, name, job, jobs, repository, reusable, workflow_env=Non
     return ''
 
 
+def routed_variables(value, jobs, reusable, policy):
+    """The variables a lab-route output can resolve to: its step's `lab` and `overflow`."""
+    hit = ROUTED.fullmatch(value) if isinstance(value, str) else None
+    router = jobs.get(hit[1]) if hit else None
+    if not isinstance(router, dict):
+        return set()
+    output = re.fullmatch(r'\$\{\{\s*steps\.(' + KEY + r')\.outputs\.runners\s*\}\}', str((router.get('outputs') or {}).get('runners', '')))
+    step = next((s for s in router.get('steps') or [] if isinstance(s, dict) and output and s.get('id') == output[1]), None) or {}
+    found = set()
+    for field in ('lab', 'overflow'):
+        try:
+            found |= {label for label in policy_labels((step.get('with') or {}).get(field), {}, reusable, policy) if isinstance(label, Variable)}
+        except ValueError:
+            continue
+    return found
+
+
 def fleet_scan(path, repository, transitional=(), hosts=()):
     if 'ubuntu-latest' in hosts and repository != 'willfell/wac.lab.actions':
         raise ValueError('ubuntu-latest exception belongs only to willfell/wac.lab.actions')
@@ -466,6 +483,11 @@ def release_findings(job, repository, reusable, policy):
     return found
 
 
+def docker_message(container, variables, policy):
+    undocked = sorted(set(variables) - policy.docker)[0]
+    return f'a job with {container}: needs Docker, and vars.{undocked} is not a docker variable; name one of {", ".join(sorted(policy.docker)) or "none, since the fleet file lists no docker variable"}'
+
+
 def policy_scan(path, repository, policy):
     """Judge one workflow under ``policy``; the findings and the ``<file>/<job>`` keys seen."""
     repo = repository.split('/', 1)[-1]
@@ -503,6 +525,11 @@ def policy_scan(path, repository, policy):
             routed = routed_runner(job['runs-on'], name, job, jobs, repository, reusable, workflow_env, policy=policy)
             if routed:
                 findings.append((name, 'runs-on', routed))
+            elif routed == '' and policy.docker is not None:
+                container = next((kind for kind in ('services', 'container') if kind in job), None)
+                undocked = routed_variables(job['runs-on'], jobs, reusable, policy) - policy.docker
+                if container and undocked:
+                    findings.append((name, 'runs-on', docker_message(container, undocked, policy)))
             elif routed is None:
                 values.append(('runs-on', job['runs-on']))
         for field in ('runner', 'build_runner'):
@@ -521,7 +548,7 @@ def policy_scan(path, repository, policy):
             named |= variables
             container = next((kind for kind in ('services', 'container') if kind in job), None)
             if policy.docker is not None and container and field == 'runs-on' and variables - policy.docker:
-                findings.append((name, field, f'a job with {container}: needs Docker, and vars.{sorted(variables - policy.docker)[0]} is not a docker variable; name one of {", ".join(sorted(policy.docker)) or "none, since the fleet file lists no docker variable"}'))
+                findings.append((name, field, docker_message(container, variables, policy)))
             for label in labels:
                 if not isinstance(label, Variable):
                     findings.append((name, field, f'literal runner label {label!r}; name a declared variable, or list {key} under jobs in the fleet file'))
