@@ -244,6 +244,7 @@ def fleet_scan(path, repository, transitional=(), hosts=()):
 
 POLICY_VARIABLE = 'CI_RUNNER_POLICY'
 POLICY_KEYS = ('variables', 'cluster', 'scoped', 'jobs')
+OPTIONAL_POLICY_KEYS = ('docker',)
 VARIABLE_NAME = re.compile(r'^CI_RUNNER_[A-Z0-9_]+$')
 REPOSITORY_NAME = re.compile(r'^[A-Za-z0-9._-]+$')
 JOB_KEY = re.compile(r'^[A-Za-z0-9._-]+\.ya?ml/[A-Za-z_][A-Za-z0-9_-]*$')
@@ -264,6 +265,7 @@ class Policy:
     cluster: frozenset
     scoped: dict
     jobs: dict
+    docker: frozenset | None = None
 
 
 def _refuse(message):
@@ -316,8 +318,8 @@ def load_policy(text):
         value = json.loads(text, object_pairs_hook=_no_duplicates)
     except json.JSONDecodeError as exc:
         _refuse(f'is not JSON: {exc}')
-    if not isinstance(value, dict) or tuple(sorted(value)) != tuple(sorted(POLICY_KEYS)):
-        _refuse(f'must be an object with exactly the keys {", ".join(POLICY_KEYS)}')
+    if not isinstance(value, dict) or not set(POLICY_KEYS) <= set(value) <= {*POLICY_KEYS, *OPTIONAL_POLICY_KEYS}:
+        _refuse(f'must be an object with the keys {", ".join(POLICY_KEYS)} and optionally {", ".join(OPTIONAL_POLICY_KEYS)}')
     variables = _names(value['variables'], 'variables')
     bad = sorted(name for name in variables if not VARIABLE_NAME.match(name))
     if bad:
@@ -360,7 +362,12 @@ def load_policy(text):
             else:
                 _refuse(f'{where} must be a variable name or {{"label": ...}}')
         jobs[repository] = entries
-    return Policy(variables, cluster, scoped, jobs)
+    docker = None
+    if 'docker' in value:
+        docker = _names(value['docker'], 'docker')
+        if not docker <= variables:
+            _refuse(f'docker names {sorted(docker - variables)[0]!r}, which variables does not declare')
+    return Policy(variables, cluster, scoped, jobs, docker)
 
 
 DECLARED = re.compile(r'^(?:(?:inputs\.build_runner\s*\|\|\s*)?inputs\.runner\s*\|\|\s*)?vars\.(CI_RUNNER_[A-Z0-9_]+)$')
@@ -436,6 +443,29 @@ def _is_alternative(value, label):
     return False
 
 
+RELEASE_CALL = re.compile(r'^(?:(?:willfell|wacwini)/wac\.lab\.actions/)?(?:\./)?\.github/workflows/(wac-(?:cd|ci)\.yml)(?:@.*)?$')
+RELEASE_FIELDS = ('runner', 'build_runner')
+
+
+def release_findings(job, repository, reusable, policy):
+    """The runner values a call to wac-cd.yml or wac-ci.yml passes that are not a cluster variable, as (field, message)."""
+    uses = job.get('uses')
+    hit = RELEASE_CALL.match(uses) if isinstance(uses, str) else None
+    if not hit or (uses.startswith('./') and repository.split('/', 1)[-1] != 'wac.lab.actions'):
+        return []
+    found = []
+    for field in RELEASE_FIELDS:
+        if field not in (job.get('with') or {}):
+            continue
+        try:
+            labels = policy_labels(job['with'][field], {}, reusable, policy)
+        except ValueError:
+            labels = None
+        if not labels or not all(isinstance(label, Variable) and label in policy.cluster for label in labels):
+            found.append((f'with.{field}', f'a called workflow, {hit[1]}, reaches the cluster, so {field} must be a cluster variable: one of {", ".join(sorted(policy.cluster))}'))
+    return found
+
+
 def policy_scan(path, repository, policy):
     """Judge one workflow under ``policy``; the findings and the ``<file>/<job>`` keys seen."""
     repo = repository.split('/', 1)[-1]
@@ -454,6 +484,9 @@ def policy_scan(path, repository, policy):
         if not isinstance(matrix, dict):
             matrix = {}
         stated = listed.get(key)
+        release = release_findings(job, repository, reusable, policy)
+        findings.extend((name, field, message) for field, message in release)
+        refused = {field for field, _ in release}
         if isinstance(stated, Label):
             if 'runs-on' in job:
                 given = [('runs-on', job['runs-on'])]
@@ -477,6 +510,8 @@ def policy_scan(path, repository, policy):
                 values.append((f'with.{field}', job['with'][field]))
         named = set()
         for field, value in values:
+            if field in refused:
+                continue
             try:
                 labels = policy_labels(value, matrix, reusable, policy)
             except ValueError as exc:
@@ -484,6 +519,9 @@ def policy_scan(path, repository, policy):
                 continue
             variables = {label for label in labels if isinstance(label, Variable)}
             named |= variables
+            container = next((kind for kind in ('services', 'container') if kind in job), None)
+            if policy.docker is not None and container and field == 'runs-on' and variables - policy.docker:
+                findings.append((name, field, f'a job with {container}: needs Docker, and vars.{sorted(variables - policy.docker)[0]} is not a docker variable; name one of {", ".join(sorted(policy.docker)) or "none, since the fleet file lists no docker variable"}'))
             for label in labels:
                 if not isinstance(label, Variable):
                     findings.append((name, field, f'literal runner label {label!r}; name a declared variable, or list {key} under jobs in the fleet file'))
