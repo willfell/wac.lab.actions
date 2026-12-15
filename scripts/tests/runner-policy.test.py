@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import re
 import tempfile
 import unittest
 
@@ -615,6 +616,132 @@ class PolicyJobsAndMainTests(unittest.TestCase):
         lint = yaml.safe_load((root / '.github' / 'workflows' / 'actionlint.yml').read_text())
         step = next(s for s in lint['jobs']['actionlint']['steps'] if s.get('name') == 'Validate runner routing')
         self.assertEqual(step['env']['CI_RUNNER_POLICY'], '${{ vars.CI_RUNNER_POLICY }}')
+
+
+class DockerAndReleaseTests(unittest.TestCase):
+    ORG = 'wacwini/example'
+    WAC_CD = 'willfell/wac.lab.actions/.github/workflows/wac-cd.yml@main'
+    WAC_CI = 'willfell/wac.lab.actions/.github/workflows/wac-ci.yml@main'
+
+    def docker(self):
+        return policy.load_policy(policy_value(docker=['CI_RUNNER_STANDARD']))
+
+    def judge(self, source, loaded, repository=ORG, name='ci.yml'):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / name
+            path.write_text(source)
+            return policy.policy_scan(path, repository, loaded)[0]
+
+    def test_policy_accepts_an_optional_docker_list(self):
+        self.assertIsNone(policy.load_policy(POLICY_TEXT).docker)
+        loaded = policy.load_policy(policy_value(docker=['CI_RUNNER_STANDARD', 'CI_RUNNER_LARGE']))
+        self.assertEqual(loaded.docker, frozenset({'CI_RUNNER_STANDARD', 'CI_RUNNER_LARGE'}))
+        self.assertEqual(policy.load_policy(policy_value(docker=[])).docker, frozenset())
+        cases = {
+            'a string': 'CI_RUNNER_STANDARD',
+            'an undeclared variable': ['CI_RUNNER_HUGE'],
+            'a repeated variable': ['CI_RUNNER_STANDARD', 'CI_RUNNER_STANDARD'],
+            'a non-text entry': [1],
+        }
+        for name, value in cases.items():
+            with self.subTest(case=name):
+                with self.assertRaisesRegex(ValueError, '^CI_RUNNER_POLICY '):
+                    policy.load_policy(policy_value(docker=value))
+        with self.assertRaisesRegex(ValueError, '^CI_RUNNER_POLICY '):
+            policy.load_policy(policy_value(extra=1, docker=[]))
+
+    def with_services(self, runs_on, key='services'):
+        body = '    services:\n      db:\n        image: postgres:16\n' if key == 'services' else '    container:\n      image: node:22\n'
+        return 'jobs:\n  a:\n    runs-on: ' + runs_on + '\n' + body + '    steps:\n      - run: make test'
+
+    def test_a_services_job_names_a_docker_variable(self):
+        for key in ['services', 'container']:
+            for value in ['${{ vars.CI_RUNNER_STANDARD }}', '${{ inputs.runner || vars.CI_RUNNER_STANDARD }}', '${{ inputs.build_runner || inputs.runner || vars.CI_RUNNER_STANDARD }}']:
+                with self.subTest(key=key, value=value):
+                    self.assertEqual(self.judge(self.with_services(value, key), self.docker()), [])
+            for value in ['${{ vars.CI_RUNNER_SMALL }}', '${{ vars.CI_RUNNER_LARGE }}', '${{ inputs.runner || vars.CI_RUNNER_SMALL }}', '${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}']:
+                with self.subTest(key=key, value=value):
+                    findings = self.judge(self.with_services(value, key), self.docker())
+                    self.assertTrue(any(f[1] == 'runs-on' and key in f[2] and 'docker' in f[2] for f in findings), findings)
+        mixed = 'jobs:\n  a:\n    strategy:\n      matrix:\n        size: ["${{ vars.CI_RUNNER_STANDARD }}", "${{ vars.CI_RUNNER_LARGE }}"]\n    runs-on: ${{ matrix.size }}\n    services:\n      db:\n        image: postgres:16'
+        self.assertTrue(any('docker' in f[2] for f in self.judge(mixed, self.docker())))
+        self.assertEqual(self.judge(self.with_services('${{ vars.CI_RUNNER_SMALL }}'), policy.load_policy(POLICY_TEXT)), [])
+        self.assertEqual(self.judge('jobs:\n  a:\n    runs-on: ${{ vars.CI_RUNNER_SMALL }}\n    steps:\n      - run: make test', self.docker()), [])
+        listed = policy.load_policy(policy_value(docker=['CI_RUNNER_STANDARD'], jobs={'example': {'ci.yml/a': {'label': 'rpo-mac-mini'}}}))
+        self.assertEqual(self.judge(self.with_services('rpo-mac-mini'), listed), [])
+        named = policy.load_policy(policy_value(docker=['CI_RUNNER_STANDARD'], jobs={'example': {'ci.yml/a': 'CI_RUNNER_SMALL'}}))
+        self.assertTrue(any('docker' in f[2] for f in self.judge(self.with_services('${{ vars.CI_RUNNER_SMALL }}'), named)))
+
+    def test_reusable_cluster_jobs_fall_back_to_the_small_size(self):
+        import yaml
+
+        allowed = re.compile(r'^\$\{\{\s*(?:inputs\.build_runner\s*\|\|\s*)?(?:inputs\.runner\s*\|\|\s*)?vars\.CI_RUNNER_SMALL\s*\}\}$')
+
+        def unsmall(doc):
+            triggers = doc.get('on', doc.get(True, {})) or {}
+            if not (isinstance(triggers, dict) and 'workflow_call' in triggers):
+                return []
+            return [
+                name for name, job in (doc.get('jobs') or {}).items()
+                if 'runs-on' in job and policy.CLUSTER.search(yaml.safe_dump(job)) and not (isinstance(job['runs-on'], str) and allowed.match(job['runs-on']))
+            ]
+
+        workflows = sorted((Path(__file__).parents[2] / '.github' / 'workflows').glob('*.yml'))
+        checked = 0
+        for path in workflows:
+            doc = yaml.safe_load(path.read_text())
+            self.assertEqual(unsmall(doc), [], path.name)
+            checked += sum(1 for job in (doc.get('jobs') or {}).values() if 'runs-on' in job and policy.CLUSTER.search(yaml.safe_dump(job)))
+        self.assertGreaterEqual(checked, 4)
+        cluster = '    steps:\n      - run: helm pull oci://registry.network.svc.cluster.local:5000/charts/x'
+        for value in ['${{ inputs.runner || vars.CI_RUNNER_SMALL }}', '${{ inputs.build_runner || inputs.runner || vars.CI_RUNNER_SMALL }}', '${{ vars.CI_RUNNER_SMALL }}']:
+            with self.subTest(value=value):
+                self.assertEqual(unsmall(yaml.safe_load('on:\n  workflow_call:\njobs:\n  a:\n    runs-on: ' + value + '\n' + cluster)), [])
+        for value in ['${{ inputs.runner || vars.CI_RUNNER_STANDARD }}', '${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}', '${{ inputs.runner }}', 'ci-small', '${{ inputs.runner || vars.CI_RUNNER_SMALL || vars.CI_RUNNER_LARGE }}']:
+            with self.subTest(value=value):
+                self.assertEqual(unsmall(yaml.safe_load('on:\n  workflow_call:\njobs:\n  a:\n    runs-on: ' + value + '\n' + cluster)), ['a'])
+
+    def hosted_pinned(self):
+        return policy.load_policy(policy_value(cluster=['CI_RUNNER_SMALL', 'CI_RUNNER_STANDARD'], docker=['CI_RUNNER_STANDARD']))
+
+    def test_pinned_may_leave_the_cluster_when_it_takes_a_hosted_label(self):
+        loaded = self.hosted_pinned()
+        self.assertEqual(loaded.cluster, frozenset({'CI_RUNNER_SMALL', 'CI_RUNNER_STANDARD'}))
+        visual = 'jobs:\n  visual:\n    runs-on: ${{ vars.CI_RUNNER_PINNED }}\n    steps:\n      - run: npx playwright test'
+        self.assertEqual(self.judge(visual, loaded, 'wacwini/marbles', 'e2e.yml'), [])
+        self.assertEqual(self.judge(visual.replace('visual:', 'baselines:'), loaded, 'wacwini/marbles', 'visual-update.yml'), [])
+        reaches = visual.replace('npx playwright test', 'helm pull oci://registry.network.svc.cluster.local:5000/charts/x')
+        findings = self.judge(reaches, loaded, 'wacwini/marbles', 'e2e.yml')
+        self.assertTrue(any('references the cluster' in f[2] for f in findings), findings)
+        self.assertTrue(self.judge(visual, loaded, 'wacwini/example', 'e2e.yml'))
+        called = 'jobs:\n  a:\n    uses: willfell/wac.lab.actions/.github/workflows/wac-ci.yml@main\n    with:\n      runner: ${{ vars.CI_RUNNER_PINNED }}'
+        self.assertTrue(self.judge(called, loaded, 'wacwini/marbles'))
+        hosted = policy.load_policy(policy_value(cluster=['CI_RUNNER_SMALL', 'CI_RUNNER_STANDARD'], jobs={'marbles': {'e2e.yml/visual': {'label': 'ubuntu-24.04-arm'}}}))
+        literal = 'jobs:\n  visual:\n    runs-on: ubuntu-24.04-arm'
+        self.assertEqual(self.judge(literal, hosted, 'wacwini/marbles', 'e2e.yml'), [])
+
+    def release(self, uses, field, value):
+        return 'jobs:\n  a:\n    uses: ' + uses + '\n    with:\n      ' + field + ': ' + value
+
+    def test_a_release_call_passes_only_a_cluster_variable(self):
+        loaded = policy.load_policy(POLICY_TEXT)
+        listed = policy.load_policy(policy_value(jobs={'example': {'ci.yml/a': {'label': 'rpo-mac-mini'}}}))
+        for uses in [self.WAC_CD, self.WAC_CI, 'willfell/wac.lab.actions/.github/workflows/wac-cd.yml@v1.43.0']:
+            for field in ['runner', 'build_runner']:
+                for value in ['${{ vars.CI_RUNNER_SMALL }}', '${{ vars.CI_RUNNER_STANDARD }}', '${{ inputs.runner || vars.CI_RUNNER_STANDARD }}']:
+                    with self.subTest(uses=uses, field=field, value=value):
+                        self.assertEqual(self.judge(self.release(uses, field, value), loaded), [])
+                for value in ['${{ vars.CI_RUNNER_LARGE }}', '${{ vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}', 'ci-standard', 'rpo-mac-mini', "''", '${{ inputs.runner }}']:
+                    with self.subTest(uses=uses, field=field, value=value):
+                        self.assertTrue(self.judge(self.release(uses, field, value), loaded))
+                with self.subTest(uses=uses, field=field, listed=True):
+                    findings = self.judge(self.release(uses, field, 'rpo-mac-mini'), listed)
+                    self.assertTrue(any(f[1] == f'with.{field}' and 'cluster variable' in f[2] for f in findings), findings)
+        other = self.release('willfell/wac.lab.actions/.github/workflows/techdocs.yml@main', 'runner', 'rpo-mac-mini')
+        self.assertEqual(self.judge(other, listed), [])
+        local = self.release('./.github/workflows/wac-cd.yml', 'runner', 'rpo-mac-mini')
+        self.assertTrue(any('cluster variable' in f[2] for f in self.judge(local, listed, 'willfell/wac.lab.actions')))
+        self.assertEqual(self.judge('jobs:\n  a:\n    uses: ' + self.WAC_CI + '\n    with:\n      profile: x', loaded), [])
 
 
 if __name__ == '__main__':

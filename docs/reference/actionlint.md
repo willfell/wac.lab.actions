@@ -83,13 +83,14 @@ file reaches this check with no release here. The routing step reads it through
 its `env`; no `runs-on` reads it, so a bad value can fail lint and never moves a
 job.
 
-The value is compact JSON with exactly four keys:
+The value is compact JSON with four keys and an optional fifth, `docker`:
 
 ```json
 {
   "variables": ["CI_RUNNER_LARGE", "CI_RUNNER_PINNED", "CI_RUNNER_PORTABLE", "CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
   "cluster": ["CI_RUNNER_PINNED", "CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
   "scoped": {"CI_RUNNER_PINNED": ["marbles"]},
+  "docker": ["CI_RUNNER_STANDARD"],
   "jobs": {
     "marbles": {"ci.yml/visual": "CI_RUNNER_PINNED"},
     "wac.lab.remote": {"ci.yml/server": {"label": "rpo-mac-mini"}},
@@ -105,6 +106,8 @@ The value is compact JSON with exactly four keys:
   subset of `variables` that always holds `CI_RUNNER_SMALL`.
 - `scoped`: each variable with no organization value, to the repository names
   that may read it, at least one each.
+- `docker`: optional. The variables a job with `services:` or `container:` may
+  name, a subset of `variables`. Without the key, rule 5 is not applied.
 - `jobs`: repository name, then `<workflow file>/<job id>`, to the one variable
   that job must name, or to `{"label": ...}`: a label, or a list of whole
   `runs-on` values (a label or a list of labels), for a job outside the
@@ -113,7 +116,7 @@ The value is compact JSON with exactly four keys:
 A value that is not exactly that shape, including one that repeats a key, fails
 lint with one error naming `CI_RUNNER_POLICY` and is applied in no part.
 
-The four rules:
+The six rules:
 
 1. Every `runs-on`, `with.runner` and `with.build_runner` names a declared
    variable as `vars.X`, `inputs.runner || vars.X`,
@@ -135,6 +138,11 @@ The four rules:
    called workflow's `with.runner`), and each value its matrix gives it, is
    exactly one of its label's values. A listed job that no workflow defines
    fails, naming it.
+5. With `docker` in the policy, a job with `services:` or `container:` names
+   only docker variables, unless it is a listed `{"label": ...}` job.
+6. A call to `wac-cd.yml` or `wac-ci.yml` passes `runner` and `build_runner`
+   only as a cluster variable, `${{ vars.X }}` or `inputs.runner || vars.X`;
+   a literal label fails even for a job listed under `jobs`.
 
 Helpers bill at most two minutes per private-repository job. Tests, builds,
 Docker and deployment jobs stay on our runners. Public-repository jobs are free.
