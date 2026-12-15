@@ -701,6 +701,25 @@ class DockerAndReleaseTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(unsmall(yaml.safe_load('on:\n  workflow_call:\njobs:\n  a:\n    runs-on: ' + value + '\n' + cluster)), ['a'])
 
+    def hosted_pinned(self):
+        return policy.load_policy(policy_value(cluster=['CI_RUNNER_SMALL', 'CI_RUNNER_STANDARD'], docker=['CI_RUNNER_STANDARD']))
+
+    def test_pinned_may_leave_the_cluster_when_it_takes_a_hosted_label(self):
+        loaded = self.hosted_pinned()
+        self.assertEqual(loaded.cluster, frozenset({'CI_RUNNER_SMALL', 'CI_RUNNER_STANDARD'}))
+        visual = 'jobs:\n  visual:\n    runs-on: ${{ vars.CI_RUNNER_PINNED }}\n    steps:\n      - run: npx playwright test'
+        self.assertEqual(self.judge(visual, loaded, 'wacwini/marbles', 'e2e.yml'), [])
+        self.assertEqual(self.judge(visual.replace('visual:', 'baselines:'), loaded, 'wacwini/marbles', 'visual-update.yml'), [])
+        reaches = visual.replace('npx playwright test', 'helm pull oci://registry.network.svc.cluster.local:5000/charts/x')
+        findings = self.judge(reaches, loaded, 'wacwini/marbles', 'e2e.yml')
+        self.assertTrue(any('references the cluster' in f[2] for f in findings), findings)
+        self.assertTrue(self.judge(visual, loaded, 'wacwini/example', 'e2e.yml'))
+        called = 'jobs:\n  a:\n    uses: willfell/wac.lab.actions/.github/workflows/wac-ci.yml@main\n    with:\n      runner: ${{ vars.CI_RUNNER_PINNED }}'
+        self.assertTrue(self.judge(called, loaded, 'wacwini/marbles'))
+        hosted = policy.load_policy(policy_value(cluster=['CI_RUNNER_SMALL', 'CI_RUNNER_STANDARD'], jobs={'marbles': {'e2e.yml/visual': {'label': 'ubuntu-24.04-arm'}}}))
+        literal = 'jobs:\n  visual:\n    runs-on: ubuntu-24.04-arm'
+        self.assertEqual(self.judge(literal, hosted, 'wacwini/marbles', 'e2e.yml'), [])
+
     def release(self, uses, field, value):
         return 'jobs:\n  a:\n    uses: ' + uses + '\n    with:\n      ' + field + ': ' + value
 
