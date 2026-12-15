@@ -51,8 +51,6 @@ jobs:
               echo "::warning::pipx/shellcheck absent and no apt-get here; actionlint will attempt its own install"
             fi
           fi
-      - name: Run actionlint (raven-actions/actionlint v2)
-        uses: raven-actions/actionlint@v2
       - name: Require the defining workflow commit
         env:
           SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
@@ -64,8 +62,17 @@ jobs:
           ref: ${{ job.workflow_sha }}
           path: .runner-policy-gate
           persist-credentials: false
+      - name: Write actionlint's runner labels
+        id: labels
+        env:
+          CI_RUNNER_POLICY: ${{ vars.CI_RUNNER_POLICY }}
+        run: echo "config=$(/usr/bin/python3 .runner-policy-gate/scripts/actionlint-labels.py "$RUNNER_TEMP/actionlint.yaml")" >> "$GITHUB_OUTPUT"
+      - name: Run actionlint (raven-actions/actionlint v2)
+        uses: raven-actions/actionlint@v2
+        with:
+          flags: -config-file ${{ steps.labels.outputs.config }}
       - name: Validate runner routing
-        if: success() || failure()
+        if: (success() || failure()) && steps.labels.outcome == 'success'
         env:
           RUNNER_POLICY: ${{ inputs.runner_policy }}
           POLICY_RUNNER: ${{ inputs.runner }}
