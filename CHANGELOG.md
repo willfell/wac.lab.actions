@@ -25,6 +25,7 @@ Reading the table:
   | `scripts/validate-kustomize.sh`, `scripts/schema-api-proxy.py` | `lab-kubeconform` |
   | `scripts/check-docs-nav.sh` | `techdocs` |
   | `scripts/agents-md.py`, `agents-md/` | `agents-md` |
+  | `scripts/actionlint-labels.py` | `actionlint` |
   | `scripts/runner-policy.py` | `actionlint` |
   | `scripts/lab-route.py` | `lab-route` |
   | `scripts/required.py` | `required` |

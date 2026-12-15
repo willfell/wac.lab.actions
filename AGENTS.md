@@ -38,6 +38,7 @@ bash scripts/tests/install-helm.test.sh  # install-helm.sh, wac-cd's pinned Helm
 bash scripts/tests/install-awscli.test.sh  # install-awscli.sh, nextjs-site-deploy's pinned AWS CLI install, against a fake curl and throwaway keys; needs gpg
 uv run --with pyyaml python scripts/tests/ci-release.test.py  # lab-release's client and the names wac-cd and wac.lab load from it
 python3 scripts/tests/runner-policy.test.py  # actionlint's fleet runner policy
+uv run --with pyyaml python scripts/tests/actionlint-labels.test.py  # the self-hosted labels actionlint is handed from the policy
 python3 scripts/tests/lab-route.test.py  # lab-route, against a stub Prometheus
 python3 scripts/tests/required.test.py  # required's pass and fail cases
 python3 scripts/tests/wacd-profile.test.py  # the wacd.json validator
