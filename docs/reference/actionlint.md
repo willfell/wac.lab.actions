@@ -139,10 +139,13 @@ The six rules:
    exactly one of its label's values. A listed job that no workflow defines
    fails, naming it.
 5. With `docker` in the policy, a job with `services:` or `container:` names
-   only docker variables, unless it is a listed `{"label": ...}` job.
+   only docker variables, unless it is a listed `{"label": ...}` job. A job
+   routed by `lab-route` is held to it through the router step's `lab` and
+   `overflow`, both of which must be docker variables.
 6. A call to `wac-cd.yml` or `wac-ci.yml` passes `runner` and `build_runner`
    only as a cluster variable, `${{ vars.X }}` or `inputs.runner || vars.X`;
-   a literal label fails even for a job listed under `jobs`.
+   a bare `inputs.runner` fails, and so does a literal label, even for a job
+   listed under `jobs`.
 
 Helpers bill at most two minutes per private-repository job. Tests, builds,
 Docker and deployment jobs stay on our runners. Public-repository jobs are free.
