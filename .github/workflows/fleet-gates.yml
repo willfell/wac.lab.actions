@@ -28,9 +28,9 @@ on:
         type: boolean
         default: true
       agents_md:
-        description: Run the agents-md gate
+        description: Run the agents-md gate, retired and off unless a caller asks for it
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read

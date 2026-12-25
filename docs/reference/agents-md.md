@@ -5,6 +5,12 @@ carries for Claude Code and Codex. The file is hand-written prose on top and a
 generated tail underneath, and the gate fails the moment the file and the repo
 disagree: a stale context file is worse than none, because an agent trusts it.
 
+Retired on 2026-12-25: `wac-ci` no longer calls it and `fleet-gates` leaves it
+off. The fleet rules it rendered into every repository now live in one file,
+wac.lab.ansible `files/claude/fleet-rules.md`, installed on both minis as
+`~/.claude/fleet-rules.md`. The workflow stays until the last repository has
+dropped its generated tail.
+
 ```yaml
 jobs:
   agents-md:

@@ -488,8 +488,3 @@ jobs:
     uses: ./.github/workflows/techdocs.yml
     with:
       runner: ${{ inputs.runner }}
-
-  agents-md:
-    uses: ./.github/workflows/agents-md.yml
-    with:
-      runner: ${{ inputs.runner }}
