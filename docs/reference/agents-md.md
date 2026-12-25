@@ -87,13 +87,15 @@ It fails, with a `::error file=...,line=...::` annotation for each finding, on:
 There is no detect step. Unlike `techdocs`, a fleet repo without the file is a
 failure rather than a skip, so add the job in the same PR as the `AGENTS.md`.
 
-**Render from the tag you pin.** The fleet rules are part of the tail, and they
-change between tags. A tail rendered from `main`, or from whatever a local
-checkout happens to be on, is rejected by a gate pinned elsewhere. From the
-repo being rendered:
+**Render from `main`.** The fleet rules are part of the tail, and the gate
+reads them from the commit of this repo that the called workflow came from
+(`job.workflow_sha`). Every consumer calls it at `@main`, so that is `main`'s
+head. A tail rendered from a tag, or from whatever a local checkout happens to
+be on, is rejected once `main` has moved the rules. From the repo being
+rendered:
 
 ```sh
-git -C <wac.lab.actions-checkout> worktree add --detach <gate-dir> <pinned-tag>
+git clone --depth 1 --branch main https://github.com/willfell/wac.lab.actions <gate-dir>
 uv run <gate-dir>/scripts/agents-md.py render
 uv run <gate-dir>/scripts/agents-md.py check
 ```
@@ -130,7 +132,7 @@ Component `on`, not `True`. A name YAML reads as a number (`name: 123`) is a
 finding that says to quote it. Both subcommands take `--root PATH` in place of
 the current directory.
 
-The consequence is deliberate: bumping a repo's pin to a tag that changed
-`agents-md/fleet-rules.md` fails its gate until the bump PR re-renders, so the
-new rules ride the bump and cannot go stale silently. A `CHANGELOG.md` row for
-such a tag says so.
+The consequence is deliberate: a merge here that changes
+`agents-md/fleet-rules.md` fails each consumer's gate on its next run until
+that repo re-renders, so the new rules cannot go stale silently. A
+`CHANGELOG.md` row for such a change says so.
