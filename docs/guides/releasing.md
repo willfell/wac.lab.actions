@@ -55,8 +55,5 @@ on `main`.
 
 ## A fleet-rules change
 
-`agents-md/fleet-rules.md` is rendered verbatim into every fleet repo's
-AGENTS.md tail. A merge that changes it fails every `agents-md` consumer's gate
-on its next PR until that consumer re-renders, which is intended: a stale tail
-cannot go unnoticed. The CHANGELOG row must say so. Re-render this repo's own AGENTS.md in the same PR with
-`uv run scripts/agents-md.py render`.
+The fleet rules are wac.lab.ansible `files/claude/fleet-rules.md`, installed on
+both minis. A rule change is a PR there, never here.

@@ -23,8 +23,8 @@ Tags and CHANGELOG rows are a record; see [releasing](releasing.md).
 
 ## A fleet-rules change
 
-A CHANGELOG row that says the fleet rules changed means every `agents-md` consumer's gate fails on its
-next PR until that consumer re-renders its AGENTS.md tail; see [agents-md](../reference/agents-md.md).
+The fleet rules are wac.lab.ansible `files/claude/fleet-rules.md`, installed on both minis. A change
+there reaches no repository's CI.
 
 ## Reusable workflows take the caller's runner
 

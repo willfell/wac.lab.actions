@@ -3288,7 +3288,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         """A dependent of a failed job reports skipped, which a ruleset counts as passing.
 
         checks and render read the settings, so they wait for contract and fail
-        unless it succeeded. lint, techdocs and agents-md read none, and the
+        unless it succeeded. lint and techdocs read none, and the
         required check wacd-ci / contract is what blocks a merge, so they start
         at once.
         """
@@ -3300,8 +3300,8 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertEqual(jobs["contract"]["outputs"], {"source": "${{ steps.contract.outputs.source }}",
                                                        "docs_paths": "${{ steps.contract.outputs.docs_paths }}"})
         others = [name for name in jobs if name != "contract"]
-        self.assertEqual(sorted(others), ["agents-md", "checks", "lint", "render", "scope", "techdocs"])
-        for name in ("lint", "techdocs", "agents-md"):
+        self.assertEqual(sorted(others), ["checks", "lint", "render", "scope", "techdocs"])
+        for name in ("lint", "techdocs"):
             with self.subTest(job=name):
                 self.assertNotIn("needs", jobs[name])
                 self.assertNotIn("if", jobs[name])
@@ -3328,7 +3328,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         self.assertEqual(sorted(jobs["checks"]["needs"]), ["contract", "scope"])
         condition = re.fullmatch(r"\$\{\{ (.*) \}\}", jobs["checks"]["if"]).group(1)
         self.assertEqual(condition, "!cancelled() && needs.scope.outputs.heavy != 'false'")
-        for name in ("render", "lint", "techdocs", "agents-md", "contract"):
+        for name in ("render", "lint", "techdocs", "contract"):
             with self.subTest(job=name):
                 self.assertNotIn("scope", json.dumps(jobs[name]), "only checks waits for scope")
         scope = jobs["scope"]
@@ -3606,7 +3606,7 @@ class ReusableWorkflowTests(unittest.TestCase):
                          {name: uses for name, (uses, _) in self.FLEET_GATES.items()})
         for name, spec in call.get("inputs", {}).items():
             with self.subTest(input=name):
-                self.assertFalse(spec.get("required"), "a caller passing no inputs must still run every gate")
+                self.assertFalse(spec.get("required"), "no gate asks a caller for an input")
         self.assertEqual(call.get("secrets") or {}, {})
         self.assertEqual(doc["permissions"], {"contents": "read"})
         for name, job in doc["jobs"].items():
@@ -3637,7 +3637,7 @@ class ReusableWorkflowTests(unittest.TestCase):
         for name, (_, switch) in self.FLEET_GATES.items():
             with self.subTest(job=name):
                 self.assertEqual(inputs[switch]["type"], "boolean")
-                self.assertIs(inputs[switch]["default"], True)
+                self.assertIs(inputs[switch]["default"], switch != "agents_md", "the agents-md gate is retired")
                 self.assertEqual(doc["jobs"][name]["if"], "${{ inputs.%s }}" % switch)
         switches = [switch for _, switch in self.FLEET_GATES.values()]
         self.assertEqual(len(set(switches)), 3, "each gate has its own switch")

@@ -51,10 +51,10 @@ Callers' obligations from `v1.35.0`:
 | --- | --- |
 | `npm_token` | optional token for private npm packages; empty uses the job's GitHub token |
 
-It runs seven jobs, whose names are stable: `contract`, `scope`, `checks`,
-`render`, `lint`, `techdocs` and `agents-md`. `contract` runs first and decides where `checks` and
-`render` read their settings (below); those two need it, while `lint`,
-`techdocs` and `agents-md` read no settings and start at once. `scope` runs
+It runs six jobs, whose names are stable: `contract`, `scope`, `checks`,
+`render`, `lint` and `techdocs`. `contract` runs first and decides where `checks` and
+`render` read their settings (below); those two need it, while `lint`
+and `techdocs` read no settings and start at once. `scope` runs
 after `contract` and decides whether `checks` runs at all: a pull request that
 changes only documentation skips it (**The scope job**, below). `checks` sets up node or go for `ci.stack` and runs
 `ci.commands` in order, each in its own log group. For `stack: node` it runs
@@ -78,15 +78,15 @@ in the Dockerfile. It does validate the same profile, so a repo that sets
 `ci.apt_packages` pins both workflows at a tag that knows the field. `render` pulls `wac-app` at `chart_version`,
 packages the deploy chart with placeholder `ci` images, runs `helm lint` and
 `helm template`, and validates the render with strict kubeconform against the
-core and Datree CRD schemas. `lint` (`actionlint` with `runner_policy: fleet`),
-`techdocs` and `agents-md` are the existing gates, called from the same commit.
+core and Datree CRD schemas. `lint` (`actionlint` with `runner_policy: fleet`)
+and `techdocs` are the existing gates, called from the same commit.
 It builds no image and pushes nothing.
 
 `checks` is the only job that needs more than a small runner: it installs the
-app's dependencies, runs its tests and builds it. `render`, `lint`, `techdocs`
-and `agents-md` peak under 400Mi and run for seconds to a minute. A caller
+app's dependencies, runs its tests and builds it. `render`, `lint` and
+`techdocs` peak under 400Mi and run for seconds to a minute. A caller
 that passes `build_runner: ${{ vars.CI_RUNNER_STANDARD }}` and no `runner`
-sends `checks` there and leaves the other six jobs on its `CI_RUNNER_SMALL`;
+sends `checks` there and leaves the other five jobs on its `CI_RUNNER_SMALL`;
 `contract` reads two shallow trees and makes one request, and `scope` makes
 one request and runs no repository code.
 Passing only `runner` still puts every job on that runner, as before
@@ -158,8 +158,8 @@ then runs twice.
 ## The scope job
 
 From `v1.36.0` a pull request that changes only documentation takes no build
-runner: `checks` is skipped, and `contract`, `render`, `lint`, `techdocs` and
-`agents-md` run as before. The standard runners `checks` takes are the
+runner: `checks` is skipped, and `contract`, `render`, `lint` and
+`techdocs` run as before. The standard runners `checks` takes are the
 fleet's bottleneck; a documentation change has nothing for them to build or
 test.
 
@@ -299,7 +299,7 @@ annotation and the run summary, `The settings copy this run's earlier job upload
 `checks` and `render` need `contract` and run under
 `if: ${{ !cancelled() }}`. A plain dependent of a failed job reports
 `skipped`, which a ruleset counts as passing, so each first runs a step that
-fails unless `contract` succeeded. `lint`, `techdocs` and `agents-md` read no
+fails unless `contract` succeeded. `lint` and `techdocs` read no
 settings and do not wait for `contract`: they start with it and run their own
 gates whatever it concludes. The required check `wacd-ci / contract` is what
 blocks a merge while `contract` fails.
