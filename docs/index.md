@@ -29,7 +29,7 @@ without a token.
 | [`lab-release`](reference/lab-release.md) | composite | Apply Lab's warehouse migrations through Lab's TLS release service and verify both receipts |
 | [`actionlint`](reference/actionlint.md) | reusable workflow | Lint the caller's workflows and enforce the fleet runner policy |
 | [`techdocs`](reference/techdocs.md) | reusable workflow | The fleet TechDocs gate: pinned strict MkDocs build and nav-category check |
-| [`agents-md`](reference/agents-md.md) | reusable workflow | The retired fleet AGENTS.md gate; no caller runs it by default |
+| [`agents-md`](reference/agents-md.md) | reusable workflow | Retired; prints a notice and checks nothing |
 | [`fleet-gates`](reference/fleet-gates.md) | reusable workflow | The actionlint and techdocs gates behind one job, each switchable |
 | [`required`](reference/required.md) | composite | Fail unless every needed job succeeded or was skipped, for a branch rule's one required check |
 | [`nextjs-site-check`](reference/nextjs-site.md) | reusable workflow | Prove a static-exported Next.js site still builds |

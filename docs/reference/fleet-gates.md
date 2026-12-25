@@ -24,7 +24,7 @@ jobs:
 | `allowed_host_labels` | Declared host labels passed to `actionlint`, spaces or commas | empty |
 | `actionlint` | Run the `actionlint` gate | `true` |
 | `techdocs` | Run the `techdocs` gate | `true` |
-| `agents_md` | Run the retired `agents-md` gate | `false` |
+| `agents_md` | Ignored; the [`agents-md`](agents-md.md) gate is retired | `false` |
 
 The workflow declares no secrets and no outputs. No input is required: a caller
 that passes none runs both gates on its own runner variables under the

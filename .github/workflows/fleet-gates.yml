@@ -28,7 +28,7 @@ on:
         type: boolean
         default: true
       agents_md:
-        description: Run the agents-md gate, retired and off unless a caller asks for it
+        description: Ignored; the agents-md gate is retired
         type: boolean
         default: false
 
@@ -50,14 +50,6 @@ jobs:
   techdocs:
     if: ${{ inputs.techdocs }}
     uses: ./.github/workflows/techdocs.yml
-    permissions:
-      contents: read
-    with:
-      runner: ${{ inputs.runner }}
-
-  agents-md:
-    if: ${{ inputs.agents_md }}
-    uses: ./.github/workflows/agents-md.yml
     permissions:
       contents: read
     with:

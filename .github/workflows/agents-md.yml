@@ -16,24 +16,5 @@ jobs:
     runs-on: ${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}
     timeout-minutes: 10
     steps:
-      - name: Check out the repository (actions/checkout v7)
-        uses: actions/checkout@v7
-      - name: Require the defining workflow commit
-        env:
-          SHARED_WORKFLOW_SHA: ${{ job.workflow_sha }}
-        run: '[[ "$SHARED_WORKFLOW_SHA" =~ ^[0-9a-f]{40}$ ]]'
-      - name: Check out the shared scripts (actions/checkout v7)
-        uses: actions/checkout@v7
-        with:
-          repository: willfell/wac.lab.actions
-          ref: ${{ job.workflow_sha }}
-          path: .agents-md-gate
-          persist-credentials: false
-      - name: Set up Python (actions/setup-python v7)
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.12"
-      - name: Set up uv (astral-sh/setup-uv v10.4.2)
-        uses: astral-sh/setup-uv@v10.4.2
-      - name: AGENTS.md holds the fleet contract and matches the repo
-        run: uv run .agents-md-gate/scripts/agents-md.py check
+      - name: Say that this gate is retired and checks nothing
+        run: echo "::notice::The agents-md gate was retired on 2026-12-25 and checks nothing. Remove this call."
