@@ -76,9 +76,6 @@ jobs:
 
       - uses: astral-sh/setup-uv@v5
 
-      - name: Run the agents-md gate tests
-        run: bash scripts/tests/agents-md.test.sh
-
   lint:
     uses: ./.github/workflows/actionlint.yml
     with:

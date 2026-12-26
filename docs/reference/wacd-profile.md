@@ -14,7 +14,7 @@ profile from hemi's copy (**The copy hemi stores**, below).
 
 Both workflows reach their scripts by checking this repo out at
 `job.workflow_sha`, the commit the caller pinned, exactly as the `techdocs`
-and `agents-md` gates do. `actions/checkout` only writes under the workspace,
+gate does. `actions/checkout` only writes under the workspace,
 so every job checks it out to `.wacd` and its next step moves it to
 `$RUNNER_TEMP/wacd`, before anything else runs. Left in place it would be
 linted, tested and globbed by the app's `ci.commands`, and sent in a `.`

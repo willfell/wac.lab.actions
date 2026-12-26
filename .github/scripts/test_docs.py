@@ -159,7 +159,7 @@ class DocsTests(unittest.TestCase):
     def test_every_script_is_in_the_changelog_owner_table(self):
         changelog = (ROOT / "CHANGELOG.md").read_text()
         table = changelog[: changelog.index("| Tag |")]
-        listed = set(re.findall(r"`(scripts/[^`]+|agents-md/)`", table))
+        listed = set(re.findall(r"`(scripts/[^`]+)`", table))
         scripts = {
             f"scripts/{p.name}"
             for p in (ROOT / "scripts").iterdir()

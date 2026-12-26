@@ -3596,10 +3596,9 @@ class ReusableWorkflowTests(unittest.TestCase):
     FLEET_GATES = {
         "lint": ("./.github/workflows/actionlint.yml", "actionlint"),
         "techdocs": ("./.github/workflows/techdocs.yml", "techdocs"),
-        "agents-md": ("./.github/workflows/agents-md.yml", "agents_md"),
     }
 
-    def test_fleet_gates_calls_the_three_gates(self):
+    def test_fleet_gates_calls_the_two_gates(self):
         doc = self.fleet_gates()
         call = doc[True]["workflow_call"]
         self.assertEqual({name: job["uses"] for name, job in doc["jobs"].items()},
@@ -3626,9 +3625,7 @@ class ReusableWorkflowTests(unittest.TestCase):
             with self.subTest(input=extra):
                 self.assertEqual(doc["jobs"]["lint"]["with"][extra], "${{ inputs.%s }}" % extra)
                 self.assertEqual(inputs[extra]["default"], "")
-        for name in ("techdocs", "agents-md"):
-            with self.subTest(job=name):
-                self.assertEqual(set(doc["jobs"][name]["with"]), {"runner"})
+        self.assertEqual(set(doc["jobs"]["techdocs"]["with"]), {"runner"})
         self.assertEqual(runner_problems(doc["jobs"], "fleet-gates.yml"), [])
 
     def test_fleet_gates_gate_switches(self):
@@ -3637,10 +3634,26 @@ class ReusableWorkflowTests(unittest.TestCase):
         for name, (_, switch) in self.FLEET_GATES.items():
             with self.subTest(job=name):
                 self.assertEqual(inputs[switch]["type"], "boolean")
-                self.assertIs(inputs[switch]["default"], switch != "agents_md", "the agents-md gate is retired")
+                self.assertIs(inputs[switch]["default"], True)
                 self.assertEqual(doc["jobs"][name]["if"], "${{ inputs.%s }}" % switch)
         switches = [switch for _, switch in self.FLEET_GATES.values()]
-        self.assertEqual(len(set(switches)), 3, "each gate has its own switch")
+        self.assertEqual(len(set(switches)), 2, "each gate has its own switch")
+
+    def test_the_retired_agents_md_gate_checks_nothing_and_still_answers_its_callers(self):
+        """Callers run `main`, so a component or an input is never removed (check_compat.py).
+
+        The gate compared each repository's AGENTS.md with a rendered copy of the fleet rules. The rules are one
+        file in wac.lab.ansible since 2026-12-25, so nothing is left to compare. Its workflow and the
+        `agents_md` input stay as names that do nothing.
+        """
+        import yaml
+
+        inputs = self.fleet_gates()[True]["workflow_call"]["inputs"]
+        self.assertEqual((inputs["agents_md"]["type"], inputs["agents_md"]["default"]), ("boolean", False))
+        self.assertNotIn("agents_md", json.dumps(self.fleet_gates()["jobs"]))
+        path = Path(__file__).resolve().parents[1] / "workflows" / "agents-md.yml"
+        jobs = yaml.safe_load(path.read_text())["jobs"]
+        self.assertEqual([[set(step) for step in job["steps"]] for job in jobs.values()], [[{"name", "run"}]])
 
     CANARY_EXCLUDED = {
         "wac-ci": "builds and tests a consumer's application; check_compat.py and the structural tests guard it",

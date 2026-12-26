@@ -2,8 +2,8 @@
 
 A composite action finds its scripts beside itself, at
 `${{ github.action_path }}/../scripts/`, so it always runs the scripts from the
-tag the caller pinned. A reusable workflow has no such path. Five of them
-(`actionlint`, `techdocs`, `agents-md`, `wac-ci` and `wac-cd`) need this repo's
+tag the caller pinned. A reusable workflow has no such path. Four of them
+(`actionlint`, `techdocs`, `wac-ci` and `wac-cd`) need this repo's
 scripts, so each job that does checks this repo out a second time, at the
 exact commit the caller pinned.
 
@@ -32,9 +32,9 @@ exact commit the caller pinned.
   GitHub Enterprise Server does not expose this context and is not supported.
 - The checkout needs no token only because this repository is public.
 - `.github/actionlint.yaml` ignores `property "workflow_sha" is not defined` for
-  exactly these five files: older actionlint schemas do not know the property.
+  the files that need it: older actionlint schemas do not know the property.
 
-The gates check out to a dot-directory (`.techdocs-gate`, `.agents-md-gate`).
+The `techdocs` gate checks out to a dot-directory (`.techdocs-gate`).
 `wac-ci` and `wac-cd` check out to `.wacd` and move it to `$RUNNER_TEMP/wacd`
 in the next step, before anything else runs, so an app's `ci.commands` and its
 `docker build` context never see it.

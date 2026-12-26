@@ -10,7 +10,7 @@ spec.loader.exec_module(module)
 
 class IdentityTests(unittest.TestCase):
     def test_gates_reject_floating_caller_and_undefined_identity(self):
-        for name in ("agents-md", "techdocs", "actionlint"):
+        for name in ("techdocs", "actionlint"):
             path = module.REPO_ROOT / f".github/workflows/{name}.yml"
             job = "actionlint" if name == "actionlint" else "gate"
             original = yaml.safe_load(path.read_text())

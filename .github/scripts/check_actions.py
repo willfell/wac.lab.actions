@@ -180,7 +180,7 @@ def _check_shared_checkouts(path: Path, doc: dict) -> list[str]:
 
 
 def _check_gate_identity(path: Path, doc: dict) -> list[str]:
-    if path.name not in ("agents-md.yml", "techdocs.yml", "actionlint.yml"):
+    if path.name not in ("techdocs.yml", "actionlint.yml"):
         return []
     steps = (doc.get("jobs", {}).get("actionlint" if path.name == "actionlint.yml" else "gate") or {}).get("steps", [])
     shared = [(index, step) for index, step in enumerate(steps)

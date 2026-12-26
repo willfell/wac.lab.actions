@@ -24,7 +24,6 @@ Reading the table:
   | `scripts/install-tools.sh` | `lab-kubeconform`, `lab-tools`, `wac-ci`, `wac-cd` |
   | `scripts/validate-kustomize.sh`, `scripts/schema-api-proxy.py` | `lab-kubeconform` |
   | `scripts/check-docs-nav.sh` | `techdocs` |
-  | `scripts/agents-md.py`, `agents-md/` | `agents-md` |
   | `scripts/actionlint-labels.py` | `actionlint` |
   | `scripts/runner-policy.py` | `actionlint` |
   | `scripts/lab-route.py` | `lab-route` |
@@ -37,9 +36,6 @@ Reading the table:
   | `scripts/install-awscli.sh`, `scripts/awscli-public-key.asc`, `scripts/check-site-export.sh` | `nextjs-site-deploy` |
   | `scripts/tests/` | none; CI only |
 
-- A tag that changes `agents-md/fleet-rules.md` fails every `agents-md`
-  consumer's gate at its bump until that repo re-renders its AGENTS.md tail.
-  That is intended, and the row says so.
 - README-only and CI-only changes are not releases and are not listed.
 - `renovate/fleet.json` and `renovate/fleet-automerge.json` are shared Renovate
   presets that consumers extend at `main`. They change no component and a change
@@ -47,6 +43,7 @@ Reading the table:
 
 | Tag | Date | Components changed | What |
 |---|---|---|---|
+| `v1.48.0` | 2026-12-25 | `agents-md`, `fleet-gates` | The retired `agents-md` workflow prints a notice and checks nothing, and `fleet-gates` ignores `agents_md`. Both names stay, since callers run `main`. `scripts/agents-md.py`, its tests and `agents-md/fleet-rules.md` are deleted; the fleet rules are wac.lab.ansible `files/claude/fleet-rules.md`. A caller that ran the script from a checkout of this repository fails. |
 | `v1.47.0` | 2026-12-25 | `wac-ci`, `fleet-gates` | The `agents-md` gate is retired. `wac-ci` runs six jobs and no longer reports `wacd-ci / agents-md / gate`; `fleet-gates` keeps the `agents_md` input, now `false` by default, so a caller that passes it still gets the gate. The fleet rules are wac.lab.ansible `files/claude/fleet-rules.md`, installed on both minis, and a change to them no longer needs a render in any repository. The `agents-md` workflow and its script stay until every repository has dropped its generated tail. |
 | `v1.46.0` | 2026-12-25 | `agents-md` | `agents-md/fleet-rules.md` rules 7 and 8 name the docs MCP again, now that its gateway route is restored (wacwini/wac.ai.ag#59), the portal behind it runs (wacwini/wac.docs#74) and wac.lab's knowledge search is on. Rule 7 checks a shared entity's owner and consumers with `query-catalog-entities`, and keeps v1.42.0's search of the repos' catalog files as the fallback when the tool is unreachable or the entity is missing. Rule 8 finds the applicable standards with `search-docs` and `get-doc`, and reads repository instructions and authoritative source files directly when the tools are unreachable or coverage is missing or stale. Rule numbers are unchanged. Every `agents-md` consumer's gate fails on its next run until that repo re-renders its AGENTS.md tail from `main`. |
 | `v1.45.0` | 2026-12-15 | `actionlint` | With `docker` set in `CI_RUNNER_POLICY`, a job with `services:` or `container:` that is routed by `lab-route` is held to the docker variables through the router step's `lab` and `overflow`; it was skipped before. The runner policy page states that rule 6 refuses a bare `inputs.runner` on a `wac-cd.yml` or `wac-ci.yml` call, which the policy already did. |
