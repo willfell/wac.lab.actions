@@ -2352,6 +2352,90 @@ class ReusableWorkflowTests(unittest.TestCase):
         package = next(s for s in jobs["publish"]["steps"] if s.get("name") == "Publish the deploy chart and the tag")
         self.assertIn("--values-json .wacd-contract/values.json", package["run"])
 
+    def test_wac_cd_full_history_checkouts_leave_out_old_file_contents(self):
+        """Every version of every file ever committed is not needed to plan or tag, and can outlast the job.
+
+        Marbles' history is 3 GB of old pictures: plan's checkout ran past its 5 minutes on 7 of 45
+        releases and publish's took 10 of its job's 15. Old contents git does need, for rename detection
+        in wacd-docs.py release-scope, are fetched when read, so the checkout keeps its credentials; plan
+        and publish read files by paths the profile names, so neither checkout is sparse.
+        """
+        full = []
+        for name, job in self.wac_cd()["jobs"].items():
+            for step in job["steps"]:
+                options = step.get("with", {})
+                if str(step.get("uses", "")).startswith("actions/checkout@") and options.get("fetch-depth") == 0:
+                    full.append(name)
+                    with self.subTest(job=name):
+                        self.assertEqual(options.get("filter"), "blob:none")
+                        self.assertNotIn("sparse-checkout", options)
+                        self.assertIsNot(options.get("persist-credentials"), False)
+        self.assertEqual(full, ["plan", "publish"])
+
+    def test_wac_cd_scripts_work_in_a_checkout_without_old_file_contents(self):
+        """The planner needs no old contents, the documentation-only diff fetches what it reads, and a tag pushes."""
+        import subprocess
+        import sys
+
+        scripts = Path(__file__).resolve().parents[2] / "scripts"
+        with tempfile.TemporaryDirectory() as tmp:
+            origin, source, app = (Path(tmp) / name for name in ("origin.git", "source", "app"))
+
+            def git(repo, *args, check=True):
+                return subprocess.run(
+                    ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
+                    check=check, capture_output=True, text=True,
+                ).stdout
+
+            def missing():
+                return [line for line in git(app, "rev-list", "--objects", "--all", "--missing=print").splitlines()
+                        if line.startswith("?")]
+
+            subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
+            git(origin, "config", "uploadpack.allowFilter", "true")
+            git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
+            subprocess.run(["git", "init", "-q", "-b", "main", str(source)], check=True)
+            body = "".join(f"line {number}\n" for number in range(40))
+            (source / "old.txt").write_text(body)
+            (source / "picture.txt").write_text("first\n")
+            git(source, "add", ".")
+            git(source, "commit", "-qm", "feat: one")
+            git(source, "tag", "v0.1.0")
+            git(source, "mv", "old.txt", "new.txt")
+            (source / "new.txt").write_text(body + "one more\n")
+            (source / "picture.txt").write_text("second\n")
+            git(source, "add", ".")
+            git(source, "commit", "-qm", "fix: two")
+            git(source, "push", "-q", str(origin), "main", "v0.1.0")
+
+            subprocess.run(["git", "init", "-q", str(app)], check=True)
+            git(app, "remote", "add", "origin", origin.as_uri())
+            git(app, "fetch", "-q", "--no-tags", "--filter=blob:none", "origin",
+                "+refs/heads/*:refs/remotes/origin/*", "+refs/tags/*:refs/tags/*")
+            git(app, "checkout", "-q", "-B", "main", "refs/remotes/origin/main")
+            before = missing()
+            self.assertEqual(len(before), 2, "the first commit's two files are left out")
+
+            planned = subprocess.run(
+                [sys.executable, str(scripts / "wacd-version.py"), "--prefix", "v", "--version-source", "commits",
+                 "--version", "", "--deploy", "true", "--published", "unknown"],
+                cwd=app, capture_output=True, text=True,
+            )
+            self.assertEqual(planned.stdout.splitlines(), ["mode=release", "version=0.1.1", "tag=v0.1.1"],
+                             planned.stderr)
+            self.assertEqual(missing(), before, "planning a version read no old contents")
+
+            renamed = git(app, "diff", "--name-status", "-M", "v0.1.0", "HEAD")
+            self.assertRegex(renamed, r"R\d+\told\.txt\tnew\.txt")
+
+            head = git(app, "rev-parse", "HEAD").strip()
+            pushed = subprocess.run(
+                [sys.executable, str(scripts / "wacd-tag.py"), "push-tag", "--tag", "v0.1.1", "--sha", head],
+                cwd=app, capture_output=True, text=True,
+            )
+            self.assertEqual(pushed.returncode, 0, pushed.stdout + pushed.stderr)
+            self.assertEqual(git(origin, "rev-parse", "v0.1.1^{commit}").strip(), head)
+
     def test_wac_cd_plan_has_time_to_wait_out_the_gateway_for_wait_timeout(self):
         import math
 

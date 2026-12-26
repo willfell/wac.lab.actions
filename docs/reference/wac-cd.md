@@ -492,6 +492,14 @@ release: only documentation changed` concludes `success` with the annotation
 `skipped` in every other run), and the `### wac-cd plan` summary gains the
 line `nothing to release: only documentation changed since <tag>.`.
 
+**History without old file contents.** `plan` and `publish` check out every
+branch and tag with `fetch-depth: 0` and `filter: blob:none`: all commits and
+folder listings, and only the file contents of the commit being released. An
+app whose history holds large files, such as Marbles' 3 GB of pictures, would
+otherwise spend the step's five minutes downloading versions nothing reads.
+Contents git does need later, for the rename detection in the diff above, are
+fetched when they are read, with the checkout's own credentials.
+
 Anything unknown releases as before: no version with a Release yet, a Release
 that cannot be read, a diff that fails, lists nothing or more than 3000 paths,
 documentation paths that are missing or `[]`, a HEAD already tagged (a
