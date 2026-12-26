@@ -59,12 +59,12 @@ nothing.
 | `ci` | `{stack, node_version?, go_version?, go_version_file?, commands, apt_packages?}`; `stack` is `node` or `go`; the matching version (`22`, `1.24`) is required and the other stack's is refused; `commands` is a non-empty list of single-line commands |
 | `ci.go_version_file` | optional, `go` only, in place of `go_version`: a repo-relative file such as `go.mod`, `go.work`, `.go-version` or `.tool-versions` that setup-go reads the Go version from, so the profile does not repeat a version the repo already pins; it must exist, and setting it together with `go_version` fails |
 | `ci.apt_packages` | optional; a non-empty list of unique Debian package names, each matching `^[a-z0-9][a-z0-9.+-]*$`, that `wac-ci`'s `checks` job installs before anything else; omit it rather than writing `[]` |
-| `ci.docs_paths` | optional, from `v1.36.0`; a list of repo-relative patterns naming the documentation, which a pull request may change without `checks` running and a push may change without a release (**Documentation paths**, below). Absent is `["docs/**", "mkdocs.yml", "*.md"]`; `[]` means no change ever skips |
-| `ship_paths` | optional, from `v1.39.0`; a non-empty list of repo-relative patterns naming what the app's release ships, so a push that changes none of them, nor a path that always counts, releases nothing (**Shipped paths**, below). Absent means every change releases, as before |
+| `ci.docs_paths` | optional; a list of repo-relative patterns naming the documentation, which a pull request may change without `checks` running and a push may change without a release (**Documentation paths**, below). Absent is `["docs/**", "mkdocs.yml", "*.md"]`; `[]` means no change ever skips |
+| `ship_paths` | optional; a non-empty list of repo-relative patterns naming what the app's release ships, so a push that changes none of them, nor a path that always counts, releases nothing (**Shipped paths**, below). Absent means every change releases, as before |
 
 The values file sets `name`, `image` and everything else the `wac-app` chart
 takes. It never sets `app`, `images` or `global`: `wac-cd` writes `app` from the
-profile and `images` from the build, and from `v1.38.0` `global.repositoryId`
+profile, `images` from the build, and `global.repositoryId`
 from the run's own repository id, and the packager refuses a values file
 that tries, because a value it could override is a value two places would
 disagree about.
@@ -157,8 +157,7 @@ default is checked the same way, so a profile whose gates name `README.md`,
 
 A pattern may still match a file that something reads without naming it in
 a gate: wealth's tests read `docs/` and `mkdocs.yml` by a path built in code.
-Such a repository sets `ci.docs_paths` to the paths nothing reads, or `[]`;
-`CONSUMERS.md` lists what each consumer needs.
+Such a repository sets `ci.docs_paths` to the paths nothing reads, or `[]`.
 
 Each refusal is one sentence, `<field>: <message>`, where the field is
 `ci.docs_paths` or `ci.docs_paths[<i>]` for a profile file and a copy alike
@@ -219,11 +218,11 @@ The refusals, for a profile file and a copy alike (a copy's
 
 `scripts/fixtures/wacd-profile-cases.json` holds the rules above as cases:
 profiles and copies, each with the outcome `wacd-profile.py` gives it. It is
-the contract hemi's own check mirrors. hemi's tests load it at the tag hemi
-pins, from
-`https://raw.githubusercontent.com/willfell/wac.lab.actions/<tag>/scripts/fixtures/wacd-profile-cases.json`
-or a git fetch at that tag, and match each case by its `name` and outcome, so
-hemi refuses what the pipeline refuses, with the same sentence.
+the contract hemi's own check mirrors. hemi keeps a copy of it,
+`src/contract/pipeline-cases.json`, taken at a named release, and its tests
+match each case by its `name` and outcome, so hemi refuses what that release
+of the pipeline refuses, with the same sentence. A rule changed here needs a
+new copy there.
 
 ```json
 {"version": 1, "cases": [

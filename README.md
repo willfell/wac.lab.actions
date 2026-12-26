@@ -25,7 +25,7 @@ The full documentation is under [`docs/`](docs/index.md) and published on
 | `lab-release` | composite | [docs/reference/lab-release.md](docs/reference/lab-release.md) |
 | `actionlint` | reusable workflow | [docs/reference/actionlint.md](docs/reference/actionlint.md) |
 | `techdocs` | reusable workflow | [docs/reference/techdocs.md](docs/reference/techdocs.md) |
-| `agents-md` | reusable workflow | [docs/reference/agents-md.md](docs/reference/agents-md.md) |
+| `agents-md` | reusable workflow, retired | [docs/reference/fleet-gates.md](docs/reference/fleet-gates.md#agents-md) |
 | `fleet-gates` | reusable workflow | [docs/reference/fleet-gates.md](docs/reference/fleet-gates.md) |
 | `required` | composite | [docs/reference/required.md](docs/reference/required.md) |
 | `nextjs-site-check` | reusable workflow | [docs/reference/nextjs-site.md](docs/reference/nextjs-site.md) |
@@ -47,7 +47,7 @@ backward compatible: inputs and outputs are only added. `wac-ci.yml` and
 release only from `wac-cd.yml@refs/heads/main`.
 
 [CHANGELOG.md](CHANGELOG.md) records which components each tag changed, and
-[CONSUMERS.md](CONSUMERS.md) records every repo, file and pin. Why the rule
+[CONSUMERS.md](CONSUMERS.md) says how to list who calls them. Why the rule
 exists: [docs/guides/consuming.md](docs/guides/consuming.md). Changing a component and
 cutting a tag: [docs/guides/releasing.md](docs/guides/releasing.md).
 

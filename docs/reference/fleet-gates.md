@@ -24,7 +24,7 @@ jobs:
 | `allowed_host_labels` | Declared host labels passed to `actionlint`, spaces or commas | empty |
 | `actionlint` | Run the `actionlint` gate | `true` |
 | `techdocs` | Run the `techdocs` gate | `true` |
-| `agents_md` | Ignored; the [`agents-md`](agents-md.md) gate is retired | `false` |
+| `agents_md` | Ignored; the [`agents-md`](#agents-md) gate is retired | `false` |
 
 The workflow declares no secrets and no outputs. No input is required: a caller
 that passes none runs both gates on its own runner variables under the
@@ -43,3 +43,13 @@ so the expression a caller passes here is held to the same rules as any other
 **Jobs.** The two jobs are named `lint` and `techdocs`, the names
 `wac-ci` already uses, so a caller's `needs` list names `gates` and not the
 inner jobs.
+
+## agents-md
+
+A retired reusable workflow that prints a notice and checks nothing. It and the
+`agents_md` input above stay only because `check_compat.py` refuses to remove a
+component or an input that callers on `main` may name. Delete any call to it.
+
+| Input | Meaning | Default |
+| --- | --- | --- |
+| `runner` | `runs-on` label the job is sent to, in the caller's repo | empty: the caller's `CI_RUNNER_PORTABLE`, then `CI_RUNNER_SMALL` |

@@ -1,5 +1,8 @@
 # lab-route
 
+No repository calls this action. It stays because `check_compat.py` refuses to
+remove a component.
+
 Sends a workflow's heavy jobs to a Lab runner pool while the pool has free
 slots and the Mac is healthy, and to a fallback label otherwise. It runs in a
 small job of its own, and the heavy jobs read their runner from its output, so
