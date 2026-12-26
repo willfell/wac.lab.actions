@@ -6,8 +6,7 @@ move a consumer's pin to byte-identical code, and without this table there is no
 way to tell a real bump from a no-op one except by diffing tags by hand.
 
 Consumers pin every component at `main`, so a merge is live without a tag and the
-rows below are a record. Only a `cd.yml` repo's `wac-ci` and `wac-cd` pair stays on
-one exact tag; bump that pair when a row names either.
+rows below are a record.
 
 Reading the table:
 
@@ -122,6 +121,3 @@ removed comments from `lab-build` and `lab-deploy`, so no behaviour changed.
 Add the row **in the same PR as the change**, not at tag time. The tag is
 created by hand afterwards (`git tag vX.Y.Z && git push origin vX.Y.Z`), and a
 changelog written at tag time is a changelog written from memory.
-
-Then walk `CONSUMERS.md` for every repo pinning a changed component. A consumer
-whose components are untouched does not need a PR.

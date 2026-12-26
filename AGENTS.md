@@ -20,8 +20,8 @@ jobs in `ci.yml` run each gate by local path at the PR head, `check_compat.py`
 fails a removed or newly required input, secret or output, and the `required`
 job is what the branch rule requires.
 
-Tags and `CHANGELOG.md` rows are a record, and `CONSUMERS.md` lists the repos
-and pins as last reconciled.
+Tags and `CHANGELOG.md` rows are a record, and `CONSUMERS.md` says how to list
+who calls a component.
 
 ## Commands
 
@@ -77,7 +77,7 @@ inputs, outputs and the incident history behind its design.
 | `lab-release` | `lab-release/`, `scripts/ci-release.py` | `docs/reference/lab-release.md` |
 | `actionlint` | `.github/workflows/actionlint.yml`, `scripts/runner-policy.py` | `docs/reference/actionlint.md` |
 | `techdocs` | `.github/workflows/techdocs.yml`, `scripts/check-docs-nav.sh` | `docs/reference/techdocs.md` |
-| `agents-md`, retired | `.github/workflows/agents-md.yml` | `docs/reference/agents-md.md` |
+| `agents-md`, retired | `.github/workflows/agents-md.yml` | `docs/reference/fleet-gates.md`, "agents-md" |
 | `fleet-gates` | `.github/workflows/fleet-gates.yml` | `docs/reference/fleet-gates.md` |
 | `required` | `required/`, `scripts/required.py` | `docs/reference/required.md` |
 | `nextjs-site-check`, `nextjs-site-deploy` | `.github/workflows/nextjs-site-*.yml`, `scripts/install-awscli.sh`, `scripts/check-site-export.sh` | `docs/reference/nextjs-site.md` |
@@ -106,14 +106,16 @@ inputs, outputs and the incident history behind its design.
    `NO_MAJOR_TAG` (`test_third_party_actions_float_on_a_major_tag`).
 2. Tags are a record that nothing consumes, versioned by
    `docs/guides/releasing.md`: patch is a fix that changes no input, output or
-   caller obligation; minor is a new or removed component or input, or a
+   caller obligation; minor is a new component or input, or a
    behaviour change a caller could notice; major is reserved.
 3. The `CHANGELOG.md` row lands in the PR that makes the change and names
    components. README-only, docs-only and CI-only changes are not releases and
    get no row.
 4. Every reusable workflow declares a `runner` input of `type: string` with
    `default: ''`, and every one of its jobs has
-   `runs-on: ${{ inputs.runner || vars.CI_RUNNER_SMALL }}`. Its jobs run on the
+   `runs-on: ${{ inputs.runner || vars.CI_RUNNER_SMALL }}`, or, for a job that
+   reaches nothing in the mini's cluster,
+   `${{ inputs.runner || vars.CI_RUNNER_PORTABLE || vars.CI_RUNNER_SMALL }}`. Its jobs run on the
    caller's runners, so a hardcoded label lands in every consumer, and a
    non-empty default silently moves every existing caller. `check_actions.py`
    enforces both. The one exception is the job that builds (`wac-ci` `checks`,
@@ -165,7 +167,7 @@ inputs, outputs and the incident history behind its design.
 12. A release never changes which runner variable a helper job here names
     unless that job's need changed. Every consumer's lint, docs and gate
     helpers run on the variable this repository chose, so moving one moves
-    every caller's job at their next bump, with no change in their repository
+    every caller's job at its next run, with no change in their repository
     to review.
 
 ## Boundaries
@@ -175,7 +177,5 @@ inputs, outputs and the incident history behind its design.
 - Cutting and pushing a tag is a release. Do it only when the user asks, and
   only after the change has merged.
 - Do not open PRs in consumer repos as a side effect of a change here.
-- `CONSUMERS.md` records what consumers actually pin on their default
-  branches. Change it from those repos' state, never from intent.
 - `scripts/ci-release.py` is loaded as a module by `wacd-release.py` and by
   wac.lab's `ci-deploy-proof.py`; keep the names its test pins.

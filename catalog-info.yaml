@@ -2,7 +2,7 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: lab-actions
-  description: Composite GitHub Actions and reusable workflows shared across the fleet; consumed at exact patch tags
+  description: Composite GitHub Actions and reusable workflows shared across the fleet; consumed at main
   annotations:
     github.com/project-slug: willfell/wac.lab.actions
     backstage.io/techdocs-ref: dir:.

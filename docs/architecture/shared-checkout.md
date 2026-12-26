@@ -1,11 +1,11 @@
 # How the reusable workflows run this repo's scripts
 
 A composite action finds its scripts beside itself, at
-`${{ github.action_path }}/../scripts/`, so it always runs the scripts from the
-tag the caller pinned. A reusable workflow has no such path. Four of them
+`${{ github.action_path }}/../scripts/`, so it always runs the scripts from its
+own commit. A reusable workflow has no such path. Four of them
 (`actionlint`, `techdocs`, `wac-ci` and `wac-cd`) need this repo's
 scripts, so each job that does checks this repo out a second time, at the
-exact commit the caller pinned.
+commit the called workflow came from.
 
 ## The checkout
 
@@ -22,11 +22,10 @@ exact commit the caller pinned.
 ```
 
 - `job.workflow_sha` is the commit of the workflow file that defines the job,
-  which for a called workflow is the commit behind the caller's pinned tag.
-  `github.workflow_sha` is the caller's own commit, and `main` would let a push
-  here change every consumer's gate at once. Tags `v1.13.0` to `v1.15.0` read
-  `github.job_workflow_sha`, a context that does not exist, and so silently
-  checked out `main`; `v1.15.1` fixed it.
+  which for a called workflow is the commit the caller's ref resolved to when
+  the run started. `github.workflow_sha` is the caller's own commit, and `main`
+  could move between the run's start and the checkout, so a workflow would run
+  scripts from another commit. `github.job_workflow_sha` does not exist.
 - The validation step runs first, so an empty or missing identity fails the job
   instead of letting `actions/checkout` fall back to the default branch.
   GitHub Enterprise Server does not expose this context and is not supported.

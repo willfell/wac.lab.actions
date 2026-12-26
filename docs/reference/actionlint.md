@@ -19,7 +19,7 @@ jobs:
 
 | Input | Meaning | Default |
 | --- | --- | --- |
-| `runner` | `runs-on` label the job is sent to, in the caller's repo | empty: the caller's `CI_RUNNER_SMALL` |
+| `runner` | `runs-on` label the job is sent to, in the caller's repo | empty: the caller's `CI_RUNNER_PORTABLE`, then `CI_RUNNER_SMALL` |
 | `runner_policy` | `legacy`, or `fleet` for explicit fleet routing validation | `legacy` |
 | `transitional_labels` | Temporary repository labels, spaces or commas | empty |
 | `allowed_host_labels` | Declared host labels, spaces or commas | empty |
@@ -47,7 +47,7 @@ carry, and the second mini cannot reach the mini's cluster network. So the polic
 `|| vars.CI_RUNNER_SMALL` fallback, in `with.runner` or `with.build_runner`
 (a called workflow's jobs are not visible to it), and on any job whose
 definition mentions `svc.cluster.local`, `localhost:30500`, `ci-deploy` or
-`registry.network`. Here, actionlint, agents-md, both techdocs jobs and
+`registry.network`. Here, actionlint, the retired agents-md, both techdocs jobs and
 wac-ci's `scope` use it. Literal `vars.*` text and empty `runs-on` values
 (`[]`, or a dict without `labels`) fail. Outside the organization the literal
 `ubuntu-24.04-arm` and `transitional_labels` are also accepted. `CI_HOSTED_LABEL`
@@ -55,14 +55,15 @@ and owner switches are gone.
 
 A job may also name `runs-on: ${{ vars.CI_RUNNER_PINNED }}`, exactly that
 (whitespace inside the braces aside). `CI_RUNNER_PINNED` is a repository-level
-variable, set only in that repository's wac.lab.iac file, naming one mini pool
-by its own name (Marbles' is `ci-playwright`), for jobs that must never run
-anywhere else. It has no organization value, so in a repository without it the
+variable, set by the owner with `minis jobs runners` in wac.lab.ansible, for
+jobs that must run on a named lane whatever the repository's other routes do
+(Marbles' pixel jobs, held on `lab-playwright`). It has no organization value, so in a repository without it the
 job fails at once instead of landing elsewhere. The policy therefore refuses it
 with any fallback (`||`, the portable form included), in a list, a `labels`
 dict or a matrix, and in `with.runner` or `with.build_runner` or a `lab-route`
-input. Its pools are on the mini, so unlike the portable form its jobs may
-reference the cluster.
+input. This built-in policy lets its jobs reference the cluster; the policy
+from `CI_RUNNER_POLICY`, below, does not, since `lab-playwright` also runs on
+the second mini.
 
 The fleet policy also accepts
 `runs-on: ${{ fromJSON(needs.<route>.outputs.runners).<key> }}` and the bracket
@@ -77,24 +78,25 @@ Everything above is the policy while the caller's organization variable
 `CI_RUNNER_POLICY` is unset or empty, and outside `wacwini` and under
 `runner_policy: legacy` always. When a `wacwini` caller runs the fleet policy
 and the variable holds a value, the rules come from it instead. wac.lab.iac
-writes it from wacwini/wac.lab's `k8s/generated/fleet/fleet.json`, which is
+writes it from wacwini/wac.lab's `fleet/fleet.json`, which is
 rendered from `k8s/values/ci/arc-runners.pools.yaml`, so a route added to that
 file reaches this check with no release here. The routing step reads it through
 its `env`; no `runs-on` reads it, so a bad value can fail lint and never moves a
 job.
 
-The value is compact JSON with four keys and an optional fifth, `docker`:
+The value is compact JSON with four keys and an optional fifth, `docker`. A
+shortened example:
 
 ```json
 {
-  "variables": ["CI_RUNNER_LARGE", "CI_RUNNER_PINNED", "CI_RUNNER_PORTABLE", "CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
-  "cluster": ["CI_RUNNER_PINNED", "CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
+  "variables": ["CI_RUNNER_CPU", "CI_RUNNER_LARGE", "CI_RUNNER_PINNED", "CI_RUNNER_PORTABLE", "CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
+  "cluster": ["CI_RUNNER_SMALL", "CI_RUNNER_STANDARD"],
   "scoped": {"CI_RUNNER_PINNED": ["marbles"]},
   "docker": ["CI_RUNNER_STANDARD"],
   "jobs": {
-    "marbles": {"ci.yml/visual": "CI_RUNNER_PINNED"},
+    "marbles": {"e2e.yml/visual": "CI_RUNNER_PINNED"},
     "wac.lab.remote": {"ci.yml/server": {"label": "rpo-mac-mini"}},
-    "sauce": {"ci.yml/preflight": {"label": ["sauce", ["self-hosted", "macOS", "ARM64"]]}}
+    "sauce": {"ci.yml/preflight": {"label": ["ubuntu-latest", "macos-latest"]}}
   }
 }
 ```
@@ -147,8 +149,5 @@ The six rules:
    a bare `inputs.runner` fails, and so does a literal label, even for a job
    listed under `jobs`.
 
-Helpers bill at most two minutes per private-repository job. Tests, builds,
-Docker and deployment jobs stay on our runners. Public-repository jobs are free.
-Every helper has a ten-minute timeout; timeouts bound failures, not eligibility.
 The library's public smoke matrix alone may request `ubuntu-latest`, explicitly
 through `allowed_host_labels`; another repository cannot use that exception.

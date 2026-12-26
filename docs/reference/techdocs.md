@@ -14,7 +14,7 @@ jobs:
 
 | Input | Meaning | Default |
 | --- | --- | --- |
-| `runner` | `runs-on` label the jobs are sent to, in the caller's repo | empty: the caller's `CI_RUNNER_SMALL` |
+| `runner` | `runs-on` label the jobs are sent to, in the caller's repo | empty: the caller's `CI_RUNNER_PORTABLE`, then `CI_RUNNER_SMALL` |
 
 The gate is two steps, and both have to pass:
 
@@ -39,8 +39,8 @@ list.
 `scripts/check-docs-nav.sh` is vendored here rather than fetched from
 `wac.plugins`, which is private: reaching into it at run time would need a token
 in every consumer. The `gate` job checks this repo out a second time at
-`job.workflow_sha`, so the script it runs is the one that shipped in the tag the
-caller pinned; see
+`job.workflow_sha`, so the script it runs is from the same commit as the
+workflow; see
 [How the reusable workflows run this repo's scripts](../architecture/shared-checkout.md).
 
 A repo with no `mkdocs.yml` is not a failure. The `detect` job probes for the

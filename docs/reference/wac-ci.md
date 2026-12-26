@@ -21,12 +21,11 @@ jobs:
       id-token: write
 ```
 
-The calling job grants `id-token: write` from `v1.35.0` on. A reusable
-workflow cannot hold a permission its caller did not grant, and `contract`
-asks for it, so a caller that bumps without the grant gets a run GitHub
-refuses to start.
+The calling job grants `id-token: write`. A reusable workflow cannot hold a
+permission its caller did not grant, and `contract` asks for it, so without
+the grant GitHub refuses to start the run.
 
-Callers' obligations from `v1.35.0`:
+Callers' obligations:
 
 - The calling job grants `id-token: write`, as above.
 - The calling job's id is `wacd-ci`, with no `name:`. It is load-bearing:
@@ -38,12 +37,11 @@ Callers' obligations from `v1.35.0`:
   provide `python3` 3.12 or later with the standard modules the scripts
   import; its first step checks that.
 - A cut-over repository's `contract` must run on a Lab pool: it reaches hemi
-  at its in-cluster address. A caller whose `CI_RUNNER_SMALL` is a hosted
-  label (mcp.argo) passes a Lab pool as `runner` before it cuts over.
+  at its in-cluster address. `CI_RUNNER_SMALL` is one in every runner mode.
 
 | Input | Meaning | Default |
 | --- | --- | --- |
-| `runner` | `runs-on` label for every job but `checks` when `build_runner` is set, in the caller's repo; it must provide `python3` 3.12 or later for `contract` | empty: the caller's `CI_RUNNER_SMALL` |
+| `runner` | `runs-on` label for every job but `checks` when `build_runner` is set, in the caller's repo; it must provide `python3` 3.12 or later for `contract` | empty: the caller's `CI_RUNNER_SMALL`, and for `scope`, `lint` and `techdocs` [`CI_RUNNER_PORTABLE` first](../guides/consuming.md#reusable-workflows-take-the-callers-runner) |
 | `build_runner` | `runs-on` label for `checks`, the job that installs, tests and builds | empty: `runner` |
 | `parity_kustomize_dir` | a kustomize directory whose render must match the Helm render | empty: no parity check |
 
@@ -63,7 +61,7 @@ without one, such as finance, lists `npm ci --prefix <dir>` in `ci.commands`
 itself. The npm cache is keyed on every `package-lock.json` in the repo. Before
 the root `npm ci` and `ci.commands`, it probes the private `@willfell`
 packages every lockfile pins (below).
-Nothing implicit runs for `go`; setup-go takes `ci.go_version`, or reads the version from `ci.go_version_file` when the profile names one (from a `go.mod`, its `toolchain` line before its `go` line). setup-go sets `GOTOOLCHAIN=local` for every later step, so the commands run on the Go it installed and never download another toolchain. A `ci.go_version` (hemi's `build.goVersion`) below the `go` line of the repo's `go.mod` therefore fails `checks`; before `v1.36.0` Go downloaded the newer toolchain and the run passed. The durable setting is `go_version_file: go.mod` (hemi's `build.goVersionFile`) with `go_version` dropped, since the profile refuses the two together, so the gate always runs the Go the module asks for. When the profile lists `ci.apt_packages`,
+Nothing implicit runs for `go`; setup-go takes `ci.go_version`, or reads the version from `ci.go_version_file` when the profile names one (from a `go.mod`, its `toolchain` line before its `go` line). setup-go sets `GOTOOLCHAIN=local` for every later step, so the commands run on the Go it installed and never download another toolchain. A `ci.go_version` (hemi's `build.goVersion`) below the `go` line of the repo's `go.mod` therefore fails `checks`. The durable setting is `go_version_file: go.mod` (hemi's `build.goVersionFile`) with `go_version` dropped, since the profile refuses the two together, so the gate always runs the Go the module asks for. When the profile lists `ci.apt_packages`,
 `checks` first runs `sudo apt-get update` and
 `sudo apt-get install -y --no-install-recommends` with those packages, before
 setup-node, the root `npm ci` and `ci.commands`; a profile without the field
@@ -74,8 +72,8 @@ them. The list reaches the shell only as the validator's space-separated
 `apt_packages` output, never as interpolated profile JSON, and the name
 pattern admits no whitespace, quote or shell metacharacter. `wac-cd` installs
 nothing: it builds images with `docker build`, so a native toolchain belongs
-in the Dockerfile. It does validate the same profile, so a repo that sets
-`ci.apt_packages` pins both workflows at a tag that knows the field. `render` pulls `wac-app` at `chart_version`,
+in the Dockerfile. It does validate the same profile, so the field
+is allowed there and ignored. `render` pulls `wac-app` at `chart_version`,
 packages the deploy chart with placeholder `ci` images, runs `helm lint` and
 `helm template`, and validates the render with strict kubeconform against the
 core and Datree CRD schemas. `lint` (`actionlint` with `runner_policy: fleet`)
@@ -86,20 +84,13 @@ It builds no image and pushes nothing.
 app's dependencies, runs its tests and builds it. `render`, `lint` and
 `techdocs` peak under 400Mi and run for seconds to a minute. A caller
 that passes `build_runner: ${{ vars.CI_RUNNER_STANDARD }}` and no `runner`
-sends `checks` there and leaves the other five jobs on its `CI_RUNNER_SMALL`;
+sends `checks` there and leaves the other five jobs on its small runners;
 `contract` reads two shallow trees and makes one request, and `scope` makes
 one request and runs no repository code.
-Passing only `runner` still puts every job on that runner, as before
-`build_runner` existed. `render` pulls `wac-app` from the in-cluster registry, so this
-split fits only a caller whose `CI_RUNNER_SMALL` is a Lab pool. A repository
-whose small size is a hosted label (mcp.argo, in wac.lab.iac's `github` runner
-mode) keeps passing `runner`. `contract` also reaches hemi at its
-in-cluster address, so on a hosted runner it gets no answer: a repository on
-its files runs on them as before (with the one exception below), and a
-cut-over repository needs a Lab pool.
-Six jobs per pull request on a three-pod dind pool is
-how wac.hemi waited up to 17 minutes for a slot on 2026-11-18 while each job
-ran for under four.
+Passing only `runner` puts every job on that runner, so six jobs queue for the
+few pods of a dind pool. `render` pulls `wac-app` from the in-cluster registry
+and `contract` reaches hemi at its in-cluster address, so both need a Lab
+pool.
 
 `parity_kustomize_dir` exists for cutover only. When set, `render` also builds
 that kustomize tree and `scripts/wacd-parity.py` compares the two renders
@@ -111,7 +102,7 @@ and is the one copy outside lab. The caller removes the input at cutover step
 
 ## The private package probe
 
-From `v1.36.0`, for `stack: node`, `checks` probes the fleet's private
+For `stack: node`, `checks` probes the fleet's private
 `@willfell` packages after setup-node and before the root `npm ci` and
 `ci.commands`, so a locked version missing from the registry fails with one
 plain sentence instead of an install error midway through `npm ci`.
@@ -145,9 +136,9 @@ reach the script as arguments, never through `${{ }}` in the shell; and the
 script runs as `python3 -I` from the shared checkout and imports nothing from
 the repository.
 
-A repository that pins `v1.36.0` or later can drop its own probe commands,
+A repository can drop its own probe commands,
 the `npm view "@willfell/...` lines (pinned or read from the lockfile), since
-`checks` now runs the same probe for every lockfile before them. On its files
+`checks` runs the same probe for every lockfile before them. On its files
 they are entries of `ci.commands` in `.github/wacd.json`; cut over, they are
 commands of hemi's `checks` gate, changed in hemi like any other setting. The
 list must keep at least one command, and a repository whose own tests require
@@ -157,14 +148,14 @@ then runs twice.
 
 ## The scope job
 
-From `v1.36.0` a pull request that changes only documentation takes no build
+A pull request that changes only documentation takes no build
 runner: `checks` is skipped, and `contract`, `render`, `lint` and
 `techdocs` run as before. The standard runners `checks` takes are the
 fleet's bottleneck; a documentation change has nothing for them to build or
 test.
 
 `scope` needs `contract` and runs under `if: ${{ !cancelled() }}` on
-`runner`, or the caller's `CI_RUNNER_SMALL`. It holds `contents: read` and
+`runner`, or the caller's `CI_RUNNER_PORTABLE`, then `CI_RUNNER_SMALL`. It holds `contents: read` and
 nothing else: no `id-token`, no secret, and no checkout of the pull request,
 only this repository at `job.workflow_sha` for its script, through the
 commit-pinned checkout, moved out of the workspace. It sets
@@ -182,7 +173,7 @@ pull request merges with `checks` skipped, while `contract` and `render`
 still run and still block on failure. Hemi reads a skipped `checks` as
 passing too.
 
-The patterns are the settings the run uses: `contract`'s new output
+The patterns are the settings the run uses: `contract`'s output
 `docs_paths`, the effective `ci.docs_paths` of hemi's copy
 (`delivery.docsPaths`) when the source is `hemi`, or of the merge commit's
 `.github/wacd.json`, read with `git cat-file` as data, when the source is the
@@ -254,9 +245,8 @@ base branch only to tell a pull request into the default branch; whether a
 repository is cut over is still main's to say (below).
 
 A repository whose `ci.commands` read a default path must set
-`ci.docs_paths` before its pin moves to `v1.36.0`, or a documentation-only
-pull request skips the checks that read it; `CONSUMERS.md` lists what each
-consumer needs.
+`ci.docs_paths`, or a documentation-only pull request skips the checks that
+read it.
 
 ## The contract job
 
@@ -308,7 +298,7 @@ the pull request carries, download the copy, and read the profile with
 `wacd-profile.py --contract`: `checks` runs the copy's gates and runtime
 setup, and `render` packages the chart from `.wacd-contract/profile.json`
 with `--values-json .wacd-contract/values.json`. With the source `files`
-every command is the one `wac-ci` ran before `v1.35.0`.
+the commands come from `.github/wacd.json`.
 
 Whether a repository is cut over is read from main, never from the pull
 request: otherwise a pull request could put the files back with gates of its
@@ -401,6 +391,5 @@ window a hemi outage makes pull requests run on the files rather than fail.
 The release still ships hemi's copy, and the window lasts only as long as the
 clean-up pull request is open.
 
-A pull request that rewrites `ci.yml` wholesale can still skip every gate, as
-it could before `v1.35.0`. Closing that is the rulesets project's work, not
+A pull request that rewrites `ci.yml` wholesale can still skip every gate. Closing that is the rulesets project's work, not
 this job's.

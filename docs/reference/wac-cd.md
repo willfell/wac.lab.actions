@@ -120,11 +120,10 @@ or running.
 Only `build` runs `docker build`, so only `build` needs a dind runner; the
 others push a chart with helm, call the gateway or the GitHub API, and run on
 `CI_RUNNER_SMALL` when the caller passes `build_runner` and no `runner`. A
-caller that passes only `runner` keeps every job on it. `publish`, `deploy` and `shadow` reach the in-cluster registry,
-the gateway and hemi, so a caller whose `CI_RUNNER_SMALL` is a hosted label
-keeps passing `runner`. `plan` through
-`github-release` run one after another, so on a three-pod dind pool each of
-them used to queue again for a slot behind every other repo's jobs.
+caller that passes only `runner` keeps every job on it, and since `plan`
+through `github-release` run one after another, each then queues again for a
+dind slot. `publish`, `deploy` and `shadow` reach the in-cluster registry,
+the gateway and hemi, so they need a Lab pool.
 
 **Settings.** Before it reads a profile, `plan` asks Lab's gateway once for
 the app's settings copy: `scripts/wacd-contract.py fetch --out .wacd-contract`
@@ -134,25 +133,16 @@ gateway answers with hemi's copy, `active.json` in wac.fleet, and the wac.fleet
 commit it read it at, or with `{"copy": null, "fleet_commit": null}` for a
 repository never cut over. Then:
 
-**Pin this only after Lab's gateway serves `contract`** (wacwini/wac.lab#570
-deployed). A gateway older than that admits only `release`, `status` and
-`migrate`, and answers `contract` with the same uncoded 403 as a caller it
-does not verify, so every run of every repository, cut over or not, fails at
-`plan` with the sentence for an uncoded denial below. `plan` does not guess
-that such a gateway means "no copy": it fails closed.
-
 **Register a new app with Lab before its first `wac-cd` run.** The gateway
 answers `contract` only for a repository it holds as a release target with a
-chart, so from `v1.35.0` on the order is: Lab's registration first, then the
+chart, so the order is: Lab's registration first, then the
 app's first pull request (the one that adds `.github/wacd.json`, `cd.yml` and
 `ci.yml`). With the registration in place the gateway answers "no copy", and
 `plan` carries on from the files, `deploy: false` included. Before it, every
 run of the app fails at `plan` with the uncoded-denial sentence, which ends
-`if this app is new, register it with lab first.` Under `v1.34.0` a
-`deploy: false` run never asked the gateway, so the app's first chart could be
-published before the registration; that order no longer works. From `v1.36.0`
-the app's first merge needs no `deploy: false`: it publishes without releasing
-on its own (**A new app's first merge** below).
+`if this app is new, register it with lab first.` The app's first merge needs
+no `deploy: false`: it publishes without releasing on its own (**A new app's
+first merge** below).
 
 | The gateway answers | Settings come from | The chart also carries |
 | --- | --- | --- |
@@ -270,8 +260,7 @@ a strict sum: 35 minutes for the capped wait, one for its last request (a token
 mint and a connection), and 39 for every other step's own kill switch (one to
 ten minutes each; `Plan the settings release`'s six hold the status read's 120
 seconds, and `Plan the version`'s ten hold the documentation-only read's 150
-seconds and the first-release status read's 60 on top of the six it had before
-`v1.36.0`, when the sum was 68), so even a run in which every step uses its whole bound ends at a
+seconds and the first-release status read's 60), so even a run in which every step uses its whole bound ends at a
 step's kill switch, never at the job's.
 `.github/scripts/test_reusable_workflows.py` holds the sum. A push release is
 unaffected unless a step hangs. The interval starts at 5 seconds and
@@ -284,7 +273,7 @@ below (a TLS protocol error from a wrong address, say) and a request still
 unanswered at the deadline; all read `could not be reached`.
 
 **A gateway restart is ridden out.** The gateway's Deployment is `Recreate`,
-so a rollout leaves about 35 seconds with no endpoint, and from `v1.35.0`
+so a rollout leaves about 35 seconds with no endpoint, and
 every release's first step calls it; the gateway also sheds load by closing a
 socket before the TLS handshake. In the `contract` call, a connection
 nothing answered on is retried with a fresh token and the same back-off for
@@ -295,7 +284,7 @@ before the status line, a connect timeout, and no route to the host or
 network (`EHOSTUNREACH`, `ENETUNREACH`); `wacd-release.py`'s
 `no_connection()` names them.
 
-From `v1.36.0` `deploy` rides out a restart too, telling apart a request that
+`deploy` rides out a restart too, telling apart a request that
 never left the runner from one the gateway may have read
 (`wacd-release.py`'s `never_sent()`). A connection refused, reset or closed
 while connecting or in the TLS handshake, a connect timeout, or no route is
@@ -328,7 +317,7 @@ unanswered for the whole restart window, or until `wait_timeout` ends, fail
 instead with the could-not-be-reached sentence above, `The gateway could not
 be reached for <n> s, ...`. The status reads in `plan` do not ride out a
 restart: in `Plan the settings release` a refused connection fails the step as
-a transport fault, as in `v1.35.0`, and the first-release read in `Plan the
+a transport fault, and the first-release read in `Plan the
 version` (**A new app's first merge** below) is one request, so a restart
 there means the merge releases as before and `deploy` rides it out. A certificate that fails verification and
 every other transport failure still fail at once with `release transport
@@ -349,9 +338,7 @@ asked, so a malformed dispatch fails at once, even during an outage.
 
 While `plan` waits out an outage it holds the repository's `cd` concurrency
 group for up to the capped wait, about 35 to 40 minutes, and since a group
-keeps one pending run, a newer push then replaces an older pending one. That
-is the wait `deploy` already had before
-`v1.35.0`, moved earlier, not a new delay. A coded 403 is not retried. An
+keeps one pending run, a newer push then replaces an older pending one. A coded 403 is not retried. An
 uncoded 403 is asked twice more, 10 seconds apart and each time with a fresh
 token, before it fails: the gateway also answers that way when it could not
 check a token (its fetch of GitHub's signing keys failed, or its replay store
@@ -433,9 +420,9 @@ is a patch. A repo with no such tag releases `0.1.0`. Every merge to `main`
 releases, except one that changes only documentation (**Documentation-only
 merges** below) and, for a profile with `ship_paths`, one that changes nothing
 the app ships (**Merges that ship nothing** below). The one version is the image tag, the deploy chart version, the git
-tag suffix and the GitHub Release name. Baton keeps its own version rules, so
-it passes `version_source: caller` and its computed `version`; an empty
-`version` there is a `none` run that ends green. A computed tag that already
+tag suffix and the GitHub Release name. An app with its own version rules
+passes `version_source: caller` and its computed `version`; an empty
+`version` there is a `none` run that ends green. No app does today. A computed tag that already
 exists on another commit fails the plan.
 
 **Modes.**
@@ -474,7 +461,7 @@ once the served build matches, the line
 `Release proved by gateway status and served sha`; its `Prove the served
 build` step logs `Verified served build: <the merge commit>`.
 
-**Documentation-only merges.** From `v1.36.0` a push that changes only
+**Documentation-only merges.** A push that changes only
 documentation releases nothing, so it takes no build runner. On a `push`
 with `version_source: commits`, before a version is chosen, `Plan the
 version` runs `python3 -I "$WACD_SCRIPTS"/wacd-docs.py release-scope`. Its
@@ -504,7 +491,7 @@ does, so `plan` fails, nothing is tagged, built or released, and every run of
 the app, a settings or rollback dispatch included, fails there until the
 list is fixed in the file or in hemi's copy.
 
-**Merges that ship nothing.** From `v1.39.0`, a profile may set `ship_paths`
+**Merges that ship nothing.** A profile may set `ship_paths`
 ([The wacd profile](wacd-profile.md), **Shipped paths**), which `plan` reads as
 the `ship_paths` line of `Read the wacd profile`. On the same push, against the
 same base B and the same diff, when the diff is not documentation-only and no
@@ -546,9 +533,8 @@ refused replay.
 **A new app's first merge.** A new app's Application starts at its
 registration's `bootstrapRevision` (`0.1.0`, say) with automated sync off, a
 chart version that does not exist until the first publish, so it is never
-Synced or Healthy on its own and a release to it fails. Before `v1.36.0` the
-first merge therefore needed `deploy: false` and a second pull request to flip
-it. From `v1.36.0` the first merge publishes without releasing on its own. On a
+Synced or Healthy on its own and a release to it fails. So the first merge
+publishes without releasing on its own. On a
 `push` only, when the version plan is `release`, after the documentation-only
 decision (a documentation-only push claims no tag and has nothing to publish,
 so it is decided first) and before the tag is claimed, `Plan the version`
@@ -599,7 +585,7 @@ So a new app's first two merges read:
 `deploy` input, are unchanged.
 
 `deploy: false` is publish-only, used for cutover step 1: the old route still
-deploys while `wac-cd` publishes the first deploy chart. From `v1.35.0` Lab's
+deploys while `wac-cd` publishes the first deploy chart. Lab's
 registration of the app comes first, because `plan` asks the gateway for the
 settings in every mode, `deploy: false` included, and the gateway answers only
 for a registered app (**Register a new app with Lab before its first `wac-cd`
@@ -659,8 +645,8 @@ commit, which has not been released; push a new commit to release it.` That is
 this sequence: commit c2's run claims `v1.0.1` and fails in build while `v1.0.0`
 (c1) keeps running; a settings release then tags `v1.0.2` on c1, the running
 code; "Re-run all jobs" on c2 is refused with that sentence, and only a new
-commit releases c2's changes, as `v1.0.3`. From `v1.36.0` that settings
-release is refused instead, by `Refuse a settings release behind an unfinished
+commit releases c2's changes, as `v1.0.3`. The settings
+release in that sequence is itself refused, by `Refuse a settings release behind an unfinished
 code release` (**Settings-only releases**, rule 5), while c2's chart is
 unpublished and no version above the running one has a GitHub Release, so
 "Re-run all jobs" on c2 stays the way out. The sentence is left for a c2 whose
@@ -1110,8 +1096,7 @@ code release above V, a settings release still plans V' above it, and "Re-run
 all jobs" on that code release is then refused at `Refuse to replay an old
 version` with `<tag> was taken by a later release (<newest>) that does not
 contain this commit, which has not been released; push a new commit to release
-it.`, so only a new commit releases that code. The same holds for a claim a
-settings release overtook under a pin before `v1.36.0`.
+it.`, so only a new commit releases that code.
 
 **Known limit: a rollback leaves the unfinished code release behind.** After
 a rollback (a version above the running one has a GitHub Release), a settings
